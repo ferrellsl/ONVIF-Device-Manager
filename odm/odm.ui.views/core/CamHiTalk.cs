@@ -1,10 +1,8 @@
 using System;
 using System.IO;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
-using utils;
 
 namespace odm.ui.core {
 	/// <summary>
@@ -19,7 +17,7 @@ namespace odm.ui.core {
 	/// same 20 ms (160 bytes). Ending a session takes the camera a moment; a new one started
 	/// before that can leave its speaker muted, so a session is half-closed and given 1.2 s.
 	/// </summary>
-	public sealed class CamHiTalk {
+	public sealed class CamHiTalk : TalkSession {
 		const int rate = 8000;
 		const int frameBytes = 160;				//(20 ms)
 		const int cushionFrames = 10;			//(200 ms of silence first: the camera's jitter cushion)
@@ -28,9 +26,6 @@ namespace odm.ui.core {
 		readonly string host;
 		readonly int port;
 		readonly string user, password;
-		readonly object sync = new object();
-		Thread thread;
-		volatile bool stopRequested;
 
 		public CamHiTalk(string host, int port, string user, string password) {
 			this.host = host;
@@ -39,13 +34,7 @@ namespace odm.ui.core {
 			this.password = password;
 		}
 
-		/// <summary>whether a session (or its closing) is under way</summary>
-		public bool Busy { get { lock (sync) { return thread != null; } } }
-
-		/// <summary>called (on the talk thread) once the camera has accepted the session</summary>
-		public event Action Connected;
-		/// <summary>called (on the talk thread) when it ends: null when it ended normally, else why it failed</summary>
-		public event Action<string> Ended;
+		public override string Description { get { return "CamHi talk, G.711 A-law 8 kHz"; } }
 
 		/// <summary>whether the camera looks like a HiChip one: its read-only info CGI answers (with the login)</summary>
 		public static bool Probe(string host, int port, string user, string password) {
@@ -63,45 +52,10 @@ namespace odm.ui.core {
 			}
 		}
 
-		/// <summary>starts talking: the microphone goes to the camera until Stop</summary>
-		public bool Start() {
-			lock (sync) {
-				if (thread != null) {
-					return false;
-				}
-				stopRequested = false;
-				thread = new Thread(Run) { IsBackground = true, Name = "CamHi talk" };
-				thread.Start();
-				return true;
-			}
-		}
-
-		public void Stop() {
-			stopRequested = true;
-		}
-
-		void Run() {
-			string failure = null;
-			try {
-				Talk();
-			} catch (Exception err) {
-				failure = err.Message;
-				dbg.Error(err);
-			} finally {
-				lock (sync) {
-					thread = null;
-				}
-				var ended = Ended;
-				if (ended != null) {
-					ended(failure);
-				}
-			}
-		}
-
-		void Talk() {
+		protected override void Talk() {
 			TcpClient client = null;
 			for (int attempt = 1; client == null; ++attempt) {
-				if (stopRequested) {
+				if (StopRequested) {
 					return;
 				}
 				string error;
@@ -114,12 +68,9 @@ namespace odm.ui.core {
 				}
 			}
 			using (client)
-			using (var microphone = new Microphone(rate, frameBytes)) {
+			using (var microphone = AudioSource(rate, frameBytes)) {
 				var stream = client.GetStream();
-				var connected = Connected;
-				if (connected != null) {
-					connected();
-				}
+				OnConnected();
 				uint timestamp = 0;
 				var silence = new byte[frameBytes];
 				for (int i = 0; i < frameBytes; ++i) {
@@ -131,13 +82,13 @@ namespace odm.ui.core {
 				var pcm = new short[frameBytes];
 				var alaw = new byte[frameBytes];
 				microphone.Start();
-				while (!stopRequested) {
+				while (!StopRequested) {
 					if (!microphone.Read(pcm)) {
 						Thread.Sleep(5);
 						continue;
 					}
 					for (int i = 0; i < frameBytes; ++i) {
-						alaw[i] = ALaw(pcm[i]);
+						alaw[i] = G711.ALaw(pcm[i]);
 					}
 					SendFrame(stream, alaw, ref timestamp);
 				}
@@ -283,145 +234,6 @@ namespace odm.ui.core {
 				}
 			}
 			return -1;
-		}
-
-		/// <summary>ITU-T G.711 A-law of a 16-bit sample (the 16-bit segment table: silence is 0xD5)</summary>
-		static readonly int[] segmentEnds = { 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF };
-
-		static byte ALaw(short sample) {
-			int pcm = sample;
-			int mask;
-			if (pcm >= 0) {
-				mask = 0xD5;
-			} else {
-				mask = 0x55;
-				pcm = -pcm - 8;
-			}
-			int segment = 0;
-			while (segment < 8 && pcm > segmentEnds[segment]) {
-				++segment;
-			}
-			if (segment >= 8) {
-				return (byte)(0x7F ^ mask);
-			}
-			int value = segment << 4;
-			value |= segment < 2 ? (pcm >> 4) & 0x0F : (pcm >> (segment + 3)) & 0x0F;
-			return (byte)(value ^ mask);
-		}
-
-		/// <summary>the default microphone, as 16-bit mono at the given rate, in blocks of the given size</summary>
-		sealed class Microphone : IDisposable {
-			const int blockCount = 8;
-			//(WAVEHDR: pointer, length, recorded, user pointer, flags, ...)
-			static readonly int headerSize = IntPtr.Size == 8 ? 48 : 32;
-			static readonly int lengthOffset = IntPtr.Size;
-			static readonly int recordedOffset = IntPtr.Size + 4;
-			static readonly int flagsOffset = IntPtr.Size == 8 ? 24 : 16;
-			const int WHDR_DONE = 1;
-
-			IntPtr wave;
-			readonly IntPtr[] headers = new IntPtr[blockCount];
-			readonly IntPtr[] data = new IntPtr[blockCount];
-			readonly int blockBytes;
-			int next;
-
-			public Microphone(int rate, int samples) {
-				blockBytes = samples * 2;
-				var format = new WaveFormat {
-					formatTag = 1, channels = 1, samplesPerSec = rate, bitsPerSample = 16,
-					blockAlign = 2, avgBytesPerSec = rate * 2
-				};
-				int result = waveInOpen(out wave, -1, ref format, IntPtr.Zero, IntPtr.Zero, 0);
-				if (result != 0) {
-					wave = IntPtr.Zero;
-					throw new Exception(result == 2 ? "no microphone found" : "the microphone couldn't be opened (" + result + ")");
-				}
-				for (int i = 0; i < blockCount; ++i) {
-					data[i] = Marshal.AllocHGlobal(blockBytes);
-					headers[i] = Marshal.AllocHGlobal(headerSize);
-					for (int b = 0; b < headerSize; ++b) {
-						Marshal.WriteByte(headers[i], b, 0);
-					}
-					Marshal.WriteIntPtr(headers[i], 0, data[i]);
-					Marshal.WriteInt32(headers[i], lengthOffset, blockBytes);
-					waveInPrepareHeader(wave, headers[i], headerSize);
-					waveInAddBuffer(wave, headers[i], headerSize);
-				}
-			}
-
-			public void Start() {
-				waveInStart(wave);
-			}
-
-			public void Stop() {
-				waveInReset(wave);
-			}
-
-			/// <summary>the next recorded block, if one is ready</summary>
-			public bool Read(short[] samples) {
-				var header = headers[next];
-				if ((Marshal.ReadInt32(header, flagsOffset) & WHDR_DONE) == 0) {
-					return false;
-				}
-				int recorded = Marshal.ReadInt32(header, recordedOffset);
-				Marshal.Copy(data[next], samples, 0, Math.Min(samples.Length, recorded / 2));
-				for (int i = recorded / 2; i < samples.Length; ++i) {
-					samples[i] = 0;
-				}
-				waveInUnprepareHeader(wave, header, headerSize);
-				Marshal.WriteInt32(header, flagsOffset, 0);
-				waveInPrepareHeader(wave, header, headerSize);
-				waveInAddBuffer(wave, header, headerSize);
-				next = (next + 1) % blockCount;
-				return true;
-			}
-
-			public void Dispose() {
-				if (wave != IntPtr.Zero) {
-					waveInReset(wave);
-					for (int i = 0; i < blockCount; ++i) {
-						waveInUnprepareHeader(wave, headers[i], headerSize);
-					}
-					waveInClose(wave);
-					wave = IntPtr.Zero;
-				}
-				for (int i = 0; i < blockCount; ++i) {
-					if (headers[i] != IntPtr.Zero) {
-						Marshal.FreeHGlobal(headers[i]);
-						headers[i] = IntPtr.Zero;
-					}
-					if (data[i] != IntPtr.Zero) {
-						Marshal.FreeHGlobal(data[i]);
-						data[i] = IntPtr.Zero;
-					}
-				}
-			}
-
-			[StructLayout(LayoutKind.Sequential, Pack = 2)]
-			struct WaveFormat {
-				public short formatTag;
-				public short channels;
-				public int samplesPerSec;
-				public int avgBytesPerSec;
-				public short blockAlign;
-				public short bitsPerSample;
-				public short size;
-			}
-
-			[DllImport("winmm.dll")]
-			static extern int waveInOpen(out IntPtr handle, int deviceId, ref WaveFormat format, IntPtr callback, IntPtr instance, int flags);
-			[DllImport("winmm.dll")]
-			static extern int waveInPrepareHeader(IntPtr handle, IntPtr header, int size);
-			[DllImport("winmm.dll")]
-			static extern int waveInUnprepareHeader(IntPtr handle, IntPtr header, int size);
-			[DllImport("winmm.dll")]
-			static extern int waveInAddBuffer(IntPtr handle, IntPtr header, int size);
-			[DllImport("winmm.dll")]
-			static extern int waveInStart(IntPtr handle);
-			[DllImport("winmm.dll")]
-			static extern int waveInReset(IntPtr handle);
-			[DllImport("winmm.dll")]
-			static extern int waveInClose(IntPtr handle);
 		}
 	}
 }

@@ -136,9 +136,7 @@ namespace odm.ui.activities {
 					break;
 			}
 			MediaStreamInfo mstrInfo = new MediaStreamInfo(model.mediaUri.uri, transp, utoken);
-			if (!account.IsAnonymous) {
-				InitTalk(model.mediaUri.uri, account.Name, account.Password);
-			}
+			InitTalk(model.mediaUri.uri, account.IsAnonymous ? "" : account.Name, account.IsAnonymous ? "" : account.Password);
 			disposables.Add(player.Play(mstrInfo, this));
 			InitPlayback(videoBuff);
 		}
@@ -407,11 +405,12 @@ namespace odm.ui.activities {
 		}
 
 		//------------------------------------------------------------ push-to-talk
-		// HiChip / CamHi cameras take talk audio over their own web server (no ONVIF backchannel):
-		// when the camera answers that server's info request with ODM's login, a Talk button shows;
-		// held down, it sends the PC's default microphone to the camera's speaker. The camera's
-		// sound is muted meanwhile (its mic would pick up its own speaker).
-		CamHiTalk talk;
+		// Held down, the Talk button sends the PC's default microphone to the camera's speaker:
+		// over the ONVIF audio backchannel when the camera offers one, else over HiChip / CamHi
+		// cameras' own web server (they have no backchannel). Without either the button is shown
+		// dimmed, its tooltip saying why. The camera's sound is muted while talking (its mic would
+		// pick up its own speaker).
+		ITalkBack talk;
 		bool talkHeld;
 		System.Windows.Threading.DispatcherTimer talkMessageTimer;
 
@@ -424,14 +423,29 @@ namespace odm.ui.activities {
 			}
 			var dispatcher = Dispatcher;
 			Task.Factory.StartNew(() => {
-				if (!CamHiTalk.Probe(host, 80, user, password)) {
-					return;
+				//the standard way first (ONVIF backchannel), then HiChip / CamHi's own
+				string whyNot;
+				ITalkBack found = OnvifBackchannelTalk.Probe(streamUri, user, password, out whyNot);
+				var camera = host;
+				if (found == null && user.Length > 0 && CamHiTalk.Probe(host, 80, user, password)) {
+					found = new CamHiTalk(host, 80, user, password);
 				}
+				TalkLog.Write(camera, found != null ? "talk-back: " + found.Description : "no talk-back: " + whyNot);
 				dispatcher.BeginInvoke(new Action(() => {
 					if (talk != null) {
 						return;
 					}
-					talk = new CamHiTalk(host, 80, user, password);
+					btnTalk.Visibility = Visibility.Visible;
+					if (found == null) {
+						talkUnavailable = "No talk-back: " + whyNot;
+						btnTalk.ToolTip = talkUnavailable;
+						btnTalk.Opacity = 0.5;
+						btnTalk.Cursor = null;
+						return;
+					}
+					talk = found;
+					talkHint = "Hold to talk through the camera's speaker (" + found.Description + ")";
+					btnTalk.ToolTip = talkHint;
 					talk.Connected += () => dispatcher.BeginInvoke(new Action(() => {
 						if (talkHeld) {
 							ShowTalk("Talking...", true);
@@ -439,6 +453,7 @@ namespace odm.ui.activities {
 					}));
 					talk.Ended += failure => dispatcher.BeginInvoke(new Action(() => {
 						if (failure != null) {
+							TalkLog.Write(camera, "talking failed: " + failure);
 							talkHeld = false;
 							ShowTalk("Talk failed", false);
 							btnTalk.ToolTip = "Talking failed: " + failure;
@@ -446,10 +461,11 @@ namespace odm.ui.activities {
 						}
 					}));
 					disposables.Add(Disposable.Create(() => talk.Stop()));
-					btnTalk.Visibility = Visibility.Visible;
 				}));
 			});
 		}
+
+		string talkHint = "", talkUnavailable;
 
 		void StartTalk() {
 			if (talk == null || talkHeld) {
@@ -461,7 +477,7 @@ namespace odm.ui.activities {
 				return;
 			}
 			talkHeld = true;
-			btnTalk.ToolTip = "Hold to talk through the camera's speaker";
+			btnTalk.ToolTip = talkHint;
 			ShowTalk("Connecting...", true);
 			talk.Start();
 		}

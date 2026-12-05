@@ -141,6 +141,8 @@
     <Compile Include="BackgroundTaskManager.cs" />
     <Compile Include="core\ActivityHelper.cs" />
     <Compile Include="core\CamHiTalk.cs" />
+    <Compile Include="core\OnvifBackchannelTalk.cs" />
+    <Compile Include="core\TalkAudio.cs" />
     <Compile Include="core\ConfiguratorFactory.cs" />
     <Compile Include="core\ScopesHolder.cs" />
     <Compile Include="core\TLSManager.cs" />
