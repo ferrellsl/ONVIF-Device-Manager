@@ -422,7 +422,7 @@ namespace odm.ui.activities {
 				return;
 			}
 			var dispatcher = Dispatcher;
-			Task.Factory.StartNew(() => {
+			Task.Run(() => {			//(always a pool thread: never the UI one, whatever task started the view)
 				//the standard way first (ONVIF backchannel), then HiChip / CamHi's own
 				string whyNot;
 				ITalkBack found = OnvifBackchannelTalk.Probe(streamUri, user, password, out whyNot);
@@ -463,7 +463,7 @@ namespace odm.ui.activities {
 							ShowTalkLater("Talk", 4);
 						}
 					}));
-					disposables.Add(Disposable.Create(() => talk.Stop()));
+					disposables.Add(Disposable.Create(() => talk.Abort()));	//(the view is closing: drop the connection at once)
 				}));
 			});
 		}

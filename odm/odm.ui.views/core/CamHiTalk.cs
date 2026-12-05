@@ -64,7 +64,9 @@ namespace odm.ui.core {
 					if (attempt >= 3 || error.Contains("401")) {
 						throw new Exception(error);
 					}
-					Thread.Sleep(1500 * attempt);		//(still closing the last session)
+					for (int wait = 0; wait < 15 * attempt && !StopRequested; ++wait) {
+						Thread.Sleep(100);				//(still closing the last session)
+					}
 				}
 			}
 			using (client)
@@ -104,7 +106,9 @@ namespace odm.ui.core {
 					client.Client.Shutdown(SocketShutdown.Send);	//(the camera ends its session at once)
 				} catch (Exception) {
 				}
-				Thread.Sleep(settleMilliseconds);
+				for (int wait = 0; wait < settleMilliseconds / 50 && !Aborted; ++wait) {
+					Thread.Sleep(50);
+				}
 			}
 		}
 
@@ -112,6 +116,7 @@ namespace odm.ui.core {
 			TcpClient client = null;
 			try {
 				client = Connect(host, port, 6000);
+				Track(client);
 				var stream = client.GetStream();
 				Send(stream, "GET /call_invite.cgi?chn=1&type=g711a& HTTP/1.1\r\nHost: " + host +
 					"\r\nAuthorization: Basic " + Credentials(user, password) + "\r\nConnection: keep-alive\r\n\r\n");

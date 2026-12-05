@@ -17,7 +17,10 @@ namespace odm.ui.core {
 		event Action<string> Ended;
 		/// <summary>starts sending the microphone to the camera, until Stop</summary>
 		bool Start();
+		/// <summary>ends the session, letting the camera close it properly</summary>
 		void Stop();
+		/// <summary>ends it at once, dropping its connection (the view is closing)</summary>
+		void Abort();
 	}
 
 	/// <summary>a talk session on its own thread: Start begins it, Stop asks it to end</summary>
@@ -50,6 +53,37 @@ namespace odm.ui.core {
 
 		public void Stop() {
 			stopRequested = true;
+		}
+
+		IDisposable connection;		//(the session's connection, closed by Abort)
+
+		/// <summary>the session's connection: Abort closes it, ending any wait on it</summary>
+		protected void Track(IDisposable connection) {
+			lock (sync) {
+				this.connection = connection;
+			}
+			if (stopRequested && aborted) {
+				connection.Dispose();
+			}
+		}
+
+		volatile bool aborted;
+		protected bool Aborted { get { return aborted; } }
+
+		public void Abort() {
+			aborted = true;
+			stopRequested = true;
+			IDisposable open;
+			lock (sync) {
+				open = connection;
+				connection = null;
+			}
+			if (open != null) {
+				try {
+					open.Dispose();
+				} catch (Exception) {
+				}
+			}
 		}
 
 		/// <summary>the session: returns when it is over (StopRequested), throws why it failed</summary>

@@ -187,6 +187,7 @@ namespace odm.ui.core {
 
 		protected override void Talk() {
 			using (var rtsp = new RtspConnection(url, user, password)) {
+				Track(rtsp);
 				var requireHeader = "Require: " + Require + "\r\n";
 				var described = rtsp.Request("DESCRIBE", url, "Accept: application/sdp\r\n" + requireHeader);
 				if (described.Status != 200) {
