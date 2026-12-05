@@ -72,25 +72,32 @@ namespace odm.ui.core {
 				var stream = client.GetStream();
 				OnConnected();
 				uint timestamp = 0;
+				int sent = 0;
 				var silence = new byte[frameBytes];
 				for (int i = 0; i < frameBytes; ++i) {
 					silence[i] = 0xD5;
 				}
-				for (int i = 0; i < cushionFrames; ++i) {
-					SendFrame(stream, silence, ref timestamp);
-				}
 				var pcm = new short[frameBytes];
 				var alaw = new byte[frameBytes];
-				microphone.Start();
-				while (!StopRequested) {
-					if (!microphone.Read(pcm)) {
-						Thread.Sleep(5);
-						continue;
+				try {
+					for (int i = 0; i < cushionFrames; ++i, ++sent) {
+						SendFrame(stream, silence, ref timestamp);
 					}
-					for (int i = 0; i < frameBytes; ++i) {
-						alaw[i] = G711.ALaw(pcm[i]);
+					microphone.Start();
+					while (!StopRequested) {
+						if (!microphone.Read(pcm)) {
+							Thread.Sleep(5);
+							continue;
+						}
+						for (int i = 0; i < frameBytes; ++i) {
+							alaw[i] = G711.ALaw(pcm[i]);
+						}
+						SendFrame(stream, alaw, ref timestamp);
+						++sent;
 					}
-					SendFrame(stream, alaw, ref timestamp);
+				} catch (IOException err) {
+					TalkLog.Write(host, "CamHi talk: the camera closed the connection after " + sent + " audio frame(s)");
+					throw new Exception("the camera closed the talk connection after " + sent + " audio frame(s) (" + err.Message + ")");
 				}
 				microphone.Stop();
 				try {
@@ -125,8 +132,27 @@ namespace odm.ui.core {
 					client.Close();
 					return null;
 				}
-				Send(stream, "POST http://" + host + "/call_invite.cgi?sessid=" + session + " HTTP/1.1\r\nHost: " + host + "\r\n\r\n");
+				TalkLog.Write(host, "CamHi talk: " + status + "; " + body.Trim().Replace("\r\n", " | ").Replace("\n", " | "));
+				//(the session confirmation: the documented firmware accepts "sessid=n" in the request line or a
+				//"Session-ID : n" line; both are sent, and the login, in case older firmware wants another of them)
+				Send(stream, "POST http://" + host + "/call_invite.cgi?sessid=" + session + " HTTP/1.1\r\nHost: " + host +
+					"\r\nAuthorization: Basic " + Credentials(user, password) + "\r\nSession-ID : " + session + "\r\n\r\n");
 				Thread.Sleep(350);
+				if (client.Client.Poll(0, SelectMode.SelectRead)) {
+					var extra = new byte[2048];
+					int n = 0;
+					try {
+						n = client.Client.Available > 0 ? client.Client.Receive(extra) : 0;
+					} catch (SocketException) {
+					}
+					var said = n > 0 ? Encoding.ASCII.GetString(extra, 0, n).Trim().Replace("\r\n", " | ") : "";
+					TalkLog.Write(host, "CamHi talk: the camera " + (n > 0 ? "answered the confirmation: " + said : "closed the session right after the confirmation"));
+					if (n <= 0) {
+						client.Close();
+						error = "the camera ended the talk session as soon as it started (its firmware may not take talk audio this way)";
+						return null;
+					}
+				}
 				error = null;
 				return client;
 			} catch (Exception err) {

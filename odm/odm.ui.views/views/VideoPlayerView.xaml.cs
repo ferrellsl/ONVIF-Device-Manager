@@ -389,7 +389,7 @@ namespace odm.ui.activities {
 				}
 			};
 			audioPanel.MouseLeftButtonUp += (s, e) => {
-				if (draggingVolume || talkHeld) {
+				if (audioPanel.IsMouseCaptured) {
 					draggingVolume = false;
 					audioPanel.ReleaseMouseCapture();		//(ends talking too: LostMouseCapture)
 					e.Handled = true;
@@ -455,6 +455,9 @@ namespace odm.ui.activities {
 						if (failure != null) {
 							TalkLog.Write(camera, "talking failed: " + failure);
 							talkHeld = false;
+							if (audioPanel.IsMouseCaptured && !draggingVolume) {
+								audioPanel.ReleaseMouseCapture();	//(else every click would still come here)
+							}
 							ShowTalk("Talk failed", false);
 							btnTalk.ToolTip = "Talking failed: " + failure;
 							ShowTalkLater("Talk", 4);
