@@ -1,4 +1,4 @@
-# ONVIF Device Manager (ODM) 2.5 - with H.265
+# ONVIF Device Manager (ODM) 2.6 - with H.265
 
 ODM finds the ONVIF cameras on your network and lets you watch and configure
 them: live video, video encoder settings, imaging, network, users, PTZ, events
@@ -18,6 +18,18 @@ This is that ODM, brought up to date:
   video.
 - **Full screen.** Double-click the video, or press F11, to fill the screen with
   it; Esc, F11 or another double-click goes back.
+- **Camera audio.** When the stream has sound (G.711 µ-law or A-law, G.726,
+  AAC, Opus, L16 or MP3), it plays along with the video. A speaker button, a
+  volume slider and the audio codec sit at the bottom left of the video; every
+  video starts muted, and the volume you pick is kept until ODM closes. A
+  stream without sound says "No audio". Tested with G.711 A-law cameras.
+- **Push-to-talk (experimental).** Hold the Talk button to speak through the
+  camera's speaker with your PC's microphone. ODM tries the standard ONVIF
+  audio backchannel first, then the local web interface HiChip/CamHi cameras
+  use. When a camera has neither, the button is dimmed and its tooltip says
+  why. The ONVIF path has only been tested against simulated cameras, and the
+  HiChip path hasn't worked on every HiChip camera yet. Attempts and failures
+  are logged to `talk.log`, beside `player.log`.
 - **Reconnects by itself.** When a camera stops sending video for 10 seconds
   (it rebooted, dropped off Wi-Fi, or ended the session), the video shows NO
   SIGNAL and ODM opens the stream again: after 2 seconds, then 4, 8, 16, 32,
@@ -79,7 +91,7 @@ saved logins, and a code-signed installer. If you need those, use theirs.
 
 ## Installing
 
-Download `ODM-2.5.0-setup.exe` from the [Releases](../../releases) page and run
+Download `ODM-2.6.0-setup.exe` from the [Releases](../../releases) page and run
 it. It needs 64-bit Windows 10 or 11 with .NET Framework 4.8 (part of Windows
 10 since the May 2019 update, and of Windows 11). Everything else, including
 FFmpeg and the Visual C++ runtime, comes with it.
