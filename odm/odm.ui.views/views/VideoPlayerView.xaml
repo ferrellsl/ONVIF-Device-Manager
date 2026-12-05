@@ -37,8 +37,9 @@
 			<TextBlock Name="streamInfo" Foreground="#FFFFFFFF" FontWeight="SemiBold"/>
 		</Border>
 
-		<!--the stream's audio: mute, volume, codec (or "No audio"); muted at first-->
-		<Border Grid.Row="0" Name="audioPanel" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6" Padding="4,2,8,2"
+		<!--the stream's audio: mute, volume, codec (or "No audio"); muted at first. Bottom center: the PTZ page
+puts its presets at the bottom left and its settings at the bottom right, over the video-->
+		<Border Grid.Row="0" Name="audioPanel" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="6" Padding="4,2,8,2"
 				CornerRadius="3" Background="#7F000000" Visibility="Collapsed">
 			<StackPanel Orientation="Horizontal">
 				<Button Name="btnMute" Width="26" Height="22" Cursor="Hand" Focusable="False" ToolTip="Unmute">

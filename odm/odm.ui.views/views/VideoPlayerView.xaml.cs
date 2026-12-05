@@ -509,7 +509,30 @@ namespace odm.ui.activities {
 		bool draggingVolume;
 
 		bool AudioControlsAt(System.Windows.Input.MouseEventArgs e) {
-			return IsVisible && audioPanel.IsVisible && Within(e, audioPanel);
+			return IsVisible && audioPanel.IsVisible && Within(e, audioPanel) && !CoveredAt(e);
+		}
+
+		//(a control another page draws over the audio panel - the PTZ page's presets and its GoTo
+		//button, say - keeps its clicks: only presses that would reach the panel or something passive
+		//over it, such as the Live video alarm list, are the panel's)
+		bool CoveredAt(System.Windows.Input.MouseEventArgs e) {
+			var window = Window.GetWindow(this);
+			if (window == null) {
+				return false;
+			}
+			for (var element = window.InputHitTest(e.GetPosition(window)) as DependencyObject; element != null;
+				element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element)) {
+				if (element == audioPanel || element == this) {
+					return false;
+				}
+				if (element is System.Windows.Controls.Primitives.ButtonBase || element is System.Windows.Controls.Primitives.TextBoxBase ||
+					element is System.Windows.Controls.Primitives.Thumb || element is System.Windows.Controls.Primitives.RangeBase ||
+					element is System.Windows.Controls.Primitives.Selector || element is System.Windows.Controls.ListBoxItem ||
+					element is System.Windows.Controls.Expander || element is System.Windows.Controls.ComboBox) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		static bool Within(System.Windows.Input.MouseEventArgs e, FrameworkElement element) {
