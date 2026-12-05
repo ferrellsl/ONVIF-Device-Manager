@@ -98,6 +98,7 @@
     <ClInclude Include="include\odm.player.lib\Player.hpp" />
     <ClInclude Include="include\odm.player.lib\PlaybackPolicy.hpp" />
     <ClInclude Include="include\odm.player.lib\PlayerLog.hpp" />
+    <ClInclude Include="include\odm.player.lib\AudioOutput.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Player.cpp" />

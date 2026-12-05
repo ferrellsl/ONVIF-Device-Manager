@@ -1,5 +1,6 @@
 #pragma once
 #include "odm.player.lib/core.h"
+#include "odm.player.lib/AudioOutput.hpp"
 
 namespace onvifmp{
 	using namespace std;
@@ -7,7 +8,8 @@ namespace onvifmp{
 	///<summary>
 	///Plays a camera's RTSP stream with FFmpeg: receives it (over UDP, TCP or
 	///tunneled through HTTP), decodes the video (H.265, H.264, MJPEG, MPEG-4)
-	///into the video buffer, and passes the ONVIF metadata stream's packets on
+	///into the video buffer, plays its audio (G.711, G.726, AAC, ...) when the UI unmutes it,
+	///and passes the ONVIF metadata stream's packets on
 	///</summary>
 	class Player{
 	public:
@@ -36,6 +38,14 @@ namespace onvifmp{
 		AVPacket* packet;
 		SwsContext* scaleContext;
 		int videoStream;
+		int audioStream;
+		AVCodecContext* audioContext;
+		AVFrame* audioFrame;
+		SwrContext* resampler;
+		int resamplerRate, resamplerFormat, resamplerChannels;	//(the input it was set up for)
+		vector<int16_t> audioSamples;		//(resampled audio, interleaved)
+		AudioOutput audioOutput;
+		string audioDescription;			//(for the log)
 		int metadataStream;
 		int metadataSeqNum;
 		int shownWidth, shownHeight;		//(the size last described in the video buffer's info)
@@ -47,6 +57,10 @@ namespace onvifmp{
 		void Decode(const AVPacket* packet);
 		void Render(const AVFrame* frame);
 		void Describe(const AVFrame* frame);
+		void OpenAudio(int stream);
+		void DescribeAudio(const char* text);
+		void DecodeAudio(const AVPacket* packet);
+		void PlayAudio(const AVFrame* frame, int volume);
 		void Cleanup();
 	};
 }

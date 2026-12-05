@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds the FFmpeg that ODM's player uses into libs/ffmpeg: an LGPL build with just
-# what it needs - RTSP in, H.265 / H.264 / MJPEG / MPEG-4 decoding, and scaling to the
+# what it needs - RTSP in, H.265 / H.264 / MJPEG / MPEG-4 decoding, camera audio
+# (G.711, G.726, AAC, Opus, L16, MP3) with resampling, and scaling to the
 # display format.
 #
 # Needs MSYS2 (bash, make) started from a Visual Studio x64 command prompt
@@ -15,11 +16,11 @@ cd "$src"
 ./configure --toolchain=msvc --arch=x86_64 --target-os=win64 \
   --prefix="$repo/libs/ffmpeg" \
   --enable-shared --disable-static --disable-programs --disable-doc \
-  --disable-everything --disable-avdevice --disable-avfilter --disable-swresample \
+  --disable-everything --disable-avdevice --disable-avfilter \
   --enable-network --enable-protocol=tcp,udp,rtp \
   --enable-demuxer=rtsp,sdp,rtp \
-  --enable-decoder=hevc,h264,mjpeg,mpeg4 \
-  --enable-parser=hevc,h264,mjpeg,mpeg4video \
+  --enable-decoder=hevc,h264,mjpeg,mpeg4,pcm_mulaw,pcm_alaw,adpcm_g726,adpcm_g726le,aac,aac_latm,opus,pcm_s16be,mp3 \
+  --enable-parser=hevc,h264,mjpeg,mpeg4video,aac,aac_latm,opus,mpegaudio \
   --enable-d3d11va --enable-dxva2 \
   --enable-hwaccel=hevc_d3d11va,h264_d3d11va,hevc_dxva2,h264_dxva2
 make -j"$(nproc)"

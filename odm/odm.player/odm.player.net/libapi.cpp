@@ -140,6 +140,10 @@ namespace odm{
 					onvifmpVideoBuffer->signal = static_cast<uint8_t*>(videoBufferLock->value->signalPtr.ToPointer());
 					onvifmpVideoBuffer->info = static_cast<char*>(videoBufferLock->value->infoPtr.ToPointer());
 					onvifmpVideoBuffer->infoSize = VideoBuffer::INFO_SIZE;
+					onvifmpVideoBuffer->audioInfo = static_cast<char*>(videoBufferLock->value->audioInfoPtr.ToPointer());
+					onvifmpVideoBuffer->audioInfoSize = VideoBuffer::AUDIO_INFO_SIZE;
+					onvifmpVideoBuffer->audioVolume = static_cast<uint8_t*>(videoBufferLock->value->audioVolumePtr.ToPointer());
+					onvifmpVideoBuffer->audioMuted = static_cast<uint8_t*>(videoBufferLock->value->audioMutedPtr.ToPointer());
 					//onvifmpVideoBuffer.width = videoBuffer
 					onvifmpInstance->SetVideoOutput(onvifmpVideoBuffer);
 				}

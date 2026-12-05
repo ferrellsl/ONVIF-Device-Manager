@@ -4,6 +4,7 @@ extern "C"{
 #include "libavformat/avformat.h"
 #include "libavcodec/avcodec.h"
 #include "libswscale/swscale.h"
+#include "libswresample/swresample.h"
 #include "libavutil/pixfmt.h"
 }
 
@@ -26,6 +27,12 @@ namespace onvifmp{
 		uint8_t* signal;
 		char* info;					//the stream's description for the UI, e.g. "H.265  2560x1440"
 		int infoSize;
+		//the stream's audio, for the UI: "" until the stream is open, "none" when it has no
+		//audio track, else its description, e.g. "G.711 mu-law  8 kHz" (nullptr: no audio)
+		char* audioInfo;
+		int audioInfoSize;
+		const uint8_t* audioVolume;	//set by the UI: 0-100 (nullptr: no audio)
+		const uint8_t* audioMuted;	//set by the UI: nonzero = muted
 	};
 
 	enum StreamTransport{

@@ -20,6 +20,11 @@ namespace onvifmp{
 		metadataSeqNum = 0;
 		shownWidth = shownHeight = 0;
 		openError = 0;
+		audioStream = -1;
+		audioContext = nullptr;
+		audioFrame = nullptr;
+		resampler = nullptr;
+		resamplerRate = resamplerFormat = resamplerChannels = 0;
 	}
 
 	///<summary>The RTSP status behind an FFmpeg error from opening a stream (FFmpeg reports a
@@ -124,7 +129,9 @@ namespace onvifmp{
 		}
 		openError = AVERROR_STREAM_NOT_FOUND;
 
-		//the streams wanted: the first video stream that can be decoded, and the metadata stream
+		//the streams wanted: the first video stream that can be decoded, the first audio stream,
+		//and the metadata stream
+		int audio = -1;
 		for(unsigned i = 0; i < formatContext->nb_streams; ++i){
 			auto stream = formatContext->streams[i];
 			auto parameters = stream->codecpar;
@@ -133,6 +140,9 @@ namespace onvifmp{
 				videoStream = (int)i;
 			}else if(metadataStream < 0 && metadataListener != nullptr && parameters->codec_type == AVMEDIA_TYPE_DATA){
 				metadataStream = (int)i;
+			}else if(audio < 0 && parameters->codec_type == AVMEDIA_TYPE_AUDIO){
+				audio = (int)i;
+				stream->discard = AVDISCARD_ALL;		//(until OpenAudio takes it)
 			}else{
 				stream->discard = AVDISCARD_ALL;
 			}
@@ -144,6 +154,7 @@ namespace onvifmp{
 		if(videoStream >= 0 && !OpenDecoder()){
 			return false;
 		}
+		OpenAudio(audio);
 		openError = 0;
 		return true;
 	}
@@ -218,7 +229,7 @@ namespace onvifmp{
 			Cleanup();
 			return;
 		}
-		playerlog::Write(camera, "stream opened");
+		playerlog::Write(camera, "stream opened; audio: %s", audioDescription.c_str());
 		if(!playbackController->Initialized(&playbackSession)){
 			Cleanup();
 			return;
@@ -268,6 +279,8 @@ namespace onvifmp{
 					attempt = 0;			//(video is back: the next reopening starts the backoff over)
 					++videoPackets;
 					Decode(packet);
+				}else if(packet->stream_index == audioStream){
+					DecodeAudio(packet);
 				}else if(packet->stream_index == metadataStream){
 					metadataListener(packet->data, packet->size, true, metadataSeqNum++);
 				}
@@ -387,6 +400,119 @@ namespace onvifmp{
 		memcpy(vb->info, text, length);
 	}
 
+	///<summary>takes the stream's audio track, if the UI shows audio: a decoder for it, and its
+	///description for the UI ("none" without one)</summary>
+	void Player::OpenAudio(int stream){
+		auto vb = videoBuffer.get();
+		if(vb == nullptr || vb->audioInfo == nullptr || vb->audioVolume == nullptr || vb->audioMuted == nullptr){
+			audioDescription = "not shown";
+			return;
+		}
+		if(stream < 0){
+			DescribeAudio("none");
+			return;
+		}
+		auto parameters = formatContext->streams[stream]->codecpar;
+		const char* name;
+		char text[64];
+		switch(parameters->codec_id){
+			case AV_CODEC_ID_PCM_MULAW: name = "G.711 \xC2\xB5-law"; break;		//(UTF-8)
+			case AV_CODEC_ID_PCM_ALAW: name = "G.711 A-law"; break;
+			case AV_CODEC_ID_ADPCM_G726:
+			case AV_CODEC_ID_ADPCM_G726LE:
+				snprintf(text, sizeof(text), "G.726-%d", parameters->bits_per_coded_sample * 8);
+				name = text;
+				break;
+			case AV_CODEC_ID_AAC:
+			case AV_CODEC_ID_AAC_LATM: name = "AAC"; break;
+			case AV_CODEC_ID_OPUS: name = "Opus"; break;
+			case AV_CODEC_ID_PCM_S16BE: name = "L16"; break;
+			case AV_CODEC_ID_MP3: name = "MP3"; break;
+			default: name = avcodec_get_name(parameters->codec_id); break;
+		}
+		string description = name;
+		if(parameters->sample_rate > 0){
+			char rate[32];
+			snprintf(rate, sizeof(rate), "  %g kHz", parameters->sample_rate / 1000.0);
+			description += rate;
+		}
+		auto codec = avcodec_find_decoder(parameters->codec_id);
+		audioContext = codec != nullptr ? avcodec_alloc_context3(codec) : nullptr;
+		audioFrame = av_frame_alloc();
+		if(audioContext == nullptr || audioFrame == nullptr || avcodec_parameters_to_context(audioContext, parameters) < 0 ||
+			avcodec_open2(audioContext, codec, nullptr) < 0){
+			avcodec_free_context(&audioContext);
+			av_frame_free(&audioFrame);
+			DescribeAudio((description + " (can't be played)").c_str());
+			return;
+		}
+		audioStream = stream;
+		formatContext->streams[stream]->discard = AVDISCARD_DEFAULT;
+		DescribeAudio(description.c_str());
+	}
+
+	void Player::DescribeAudio(const char* text){
+		audioDescription = text;
+		auto vb = videoBuffer.get();
+		auto length = min((int)strlen(text), vb->audioInfoSize - 1);
+		vb->audioInfo[length] = 0;					//(cut short first: the UI may be reading it)
+		memcpy(vb->audioInfo, text, length);
+	}
+
+	///<summary>plays the packet's audio, while the UI has it unmuted (muted, it isn't even decoded)</summary>
+	void Player::DecodeAudio(const AVPacket* packet){
+		auto vb = videoBuffer.get();
+		int volume = min(100, (int)*(volatile const uint8_t*)vb->audioVolume);
+		bool muted = *(volatile const uint8_t*)vb->audioMuted != 0;
+		if(muted || volume == 0){
+			audioOutput.Stop();
+			return;
+		}
+		if(avcodec_send_packet(audioContext, packet) < 0){
+			return;
+		}
+		while(avcodec_receive_frame(audioContext, audioFrame) == 0){
+			PlayAudio(audioFrame, volume);
+			av_frame_unref(audioFrame);
+		}
+	}
+
+	///<summary>the frame as 16-bit PCM at its own rate, mono or stereo, to the sound device</summary>
+	void Player::PlayAudio(const AVFrame* frame, int volume){
+		int inChannels = frame->ch_layout.nb_channels;
+		if(frame->sample_rate <= 0 || inChannels <= 0 || frame->nb_samples <= 0){
+			return;
+		}
+		int outChannels = inChannels == 1 ? 1 : 2;
+		if(resampler == nullptr || resamplerRate != frame->sample_rate || resamplerFormat != frame->format || resamplerChannels != inChannels){
+			swr_free(&resampler);
+			AVChannelLayout outLayout;
+			av_channel_layout_default(&outLayout, outChannels);
+			if(swr_alloc_set_opts2(&resampler, &outLayout, AV_SAMPLE_FMT_S16, frame->sample_rate,
+				&frame->ch_layout, (AVSampleFormat)frame->format, frame->sample_rate, 0, nullptr) < 0 || swr_init(resampler) < 0){
+				swr_free(&resampler);
+				return;
+			}
+			resamplerRate = frame->sample_rate;
+			resamplerFormat = frame->format;
+			resamplerChannels = inChannels;
+		}
+		int capacity = swr_get_out_samples(resampler, frame->nb_samples);
+		if(capacity <= 0){
+			return;
+		}
+		audioSamples.resize((size_t)capacity * outChannels);
+		auto out = (uint8_t*)audioSamples.data();
+		int frames = swr_convert(resampler, &out, capacity, (const uint8_t**)frame->extended_data, frame->nb_samples);
+		if(frames <= 0){
+			return;
+		}
+		if(!audioOutput.IsOpen(frame->sample_rate, outChannels) && !audioOutput.Open(frame->sample_rate, outChannels)){
+			return;
+		}
+		audioOutput.Play(audioSamples.data(), frames, volume);
+	}
+
 	void Player::Cleanup(){
 		if(scaleContext != nullptr){
 			sws_freeContext(scaleContext);
@@ -395,6 +521,12 @@ namespace onvifmp{
 		av_frame_free(&frame);
 		av_packet_free(&packet);
 		avcodec_free_context(&codecContext);
+		audioOutput.Close();
+		swr_free(&resampler);
+		resamplerRate = resamplerFormat = resamplerChannels = 0;
+		av_frame_free(&audioFrame);
+		avcodec_free_context(&audioContext);
+		audioStream = -1;
 		if(formatContext != nullptr){
 			avformat_close_input(&formatContext);
 		}

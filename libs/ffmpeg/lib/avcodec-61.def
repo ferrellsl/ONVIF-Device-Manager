@@ -152,6 +152,7 @@ EXPORTS
     avpriv_get_raw_pix_fmt_tags
     avpriv_h264_has_num_reorder_frames
     avpriv_mpeg4audio_get_config2
+    avpriv_mpegaudio_decode_header
     avpriv_packet_list_free
     avpriv_packet_list_get
     avpriv_packet_list_put

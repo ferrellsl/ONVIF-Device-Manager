@@ -14,11 +14,37 @@ namespace odm.player {
 		public MappedData(IntPtr handle) { 
 			signalPtr = handle;
 			infoPtr = handle + VideoBuffer.INFO_OFFSET;
+			audioInfoPtr = handle + VideoBuffer.AUDIO_INFO_OFFSET;
+			audioVolumePtr = handle + VideoBuffer.AUDIO_VOLUME_OFFSET;
+			audioMutedPtr = handle + VideoBuffer.AUDIO_MUTED_OFFSET;
 			scan0Ptr = handle + VideoBuffer.EXTRA_DATA_SIZE;
 		}
 		public readonly IntPtr signalPtr;
 		public readonly IntPtr infoPtr;
 		public readonly IntPtr scan0Ptr;
+		public readonly IntPtr audioInfoPtr;
+		public readonly IntPtr audioVolumePtr;
+		public readonly IntPtr audioMutedPtr;
+		/// <summary>the stream's audio, from the player: "" until the stream is open, "none" when it has
+		/// no audio track, else e.g. "G.711 µ-law  8 kHz"</summary>
+		public string audioInfo {
+			get {
+				var bytes = new byte[VideoBuffer.AUDIO_INFO_SIZE];
+				Marshal.Copy(audioInfoPtr, bytes, 0, bytes.Length);
+				var end = Array.IndexOf(bytes, (byte)0);
+				return Encoding.UTF8.GetString(bytes, 0, end < 0 ? bytes.Length : end);
+			}
+		}
+		/// <summary>the audio's volume, 0-100, for the player</summary>
+		public int audioVolume {
+			get { return Marshal.ReadByte(audioVolumePtr); }
+			set { Marshal.WriteByte(audioVolumePtr, (byte)Math.Max(0, Math.Min(100, value))); }
+		}
+		/// <summary>whether the player keeps the audio silent</summary>
+		public bool audioMuted {
+			get { return Marshal.ReadByte(audioMutedPtr) != 0; }
+			set { Marshal.WriteByte(audioMutedPtr, (byte)(value ? 1 : 0)); }
+		}
 		/// <summary>what the player says it is playing, e.g. "H.265  2560x1440" (empty until the first frame)</summary>
 		public string info {
 			get {
@@ -40,11 +66,17 @@ namespace odm.player {
 	[Serializable]
 	public class VideoBuffer : IDisposable, IDeserializationCallback {
 		public const int BUFFER_PADDING_SIZE = 16;
-		//the shared memory starts with this header: byte 0 the new-frame signal,
-		//from INFO_OFFSET the player's stream description (ASCII, ends with 0)
-		public const int EXTRA_DATA_SIZE = 64;
+		//the shared memory starts with this header: byte 0 the new-frame signal, byte 1 the
+		//audio volume (0-100) and byte 2 audio muted (nonzero), both set by the UI; from
+		//INFO_OFFSET the player's stream description (ASCII, ends with 0), from AUDIO_INFO_OFFSET
+		//its audio description (UTF-8, ends with 0)
+		public const int EXTRA_DATA_SIZE = 128;
+		public const int AUDIO_VOLUME_OFFSET = 1;
+		public const int AUDIO_MUTED_OFFSET = 2;
 		public const int INFO_OFFSET = 16;
-		public const int INFO_SIZE = EXTRA_DATA_SIZE - INFO_OFFSET;
+		public const int INFO_SIZE = 48;
+		public const int AUDIO_INFO_OFFSET = INFO_OFFSET + INFO_SIZE;
+		public const int AUDIO_INFO_SIZE = EXTRA_DATA_SIZE - AUDIO_INFO_OFFSET;
 		public VideoBuffer(int width, int height) {
 			this.memoryMappedFileName = Guid.NewGuid().ToString();
 			this.width = width;

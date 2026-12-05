@@ -80,6 +80,8 @@ namespace odm.ui.activities {
 			btnPause.Click += new RoutedEventHandler(btnPause_Click);
 			btnResume.Click += new RoutedEventHandler(btnPause_Click);
 
+			InitAudio();
+
 			btnPause.CreateBinding(Button.VisibilityProperty, this, x => { return x.isPaused ? Visibility.Collapsed : Visibility.Visible; });
 			btnResume.CreateBinding(Button.VisibilityProperty, this, x => { return !x.isPaused ? Visibility.Collapsed : Visibility.Visible; });
 
@@ -291,6 +293,9 @@ namespace odm.ui.activities {
 											//update statisitc info
 											statistics.Update(videoBuffer);
 
+											//the audio controls, to the player and back
+											UpdateAudio(videoBuffer);
+
 											//render farme to screen
 											DrawFrame(bitmap, videoBuffer, statistics);
 										}
@@ -358,6 +363,70 @@ namespace odm.ui.activities {
 				statistics.isNoSignal ? Visibility.Visible : Visibility.Hidden;
 
 		}
+		//------------------------------------------------------------ audio
+		// The stream's audio, played by the player: muted whenever a video view opens (several
+		// pages show video), at the volume last chosen in this session. The player learns the
+		// settings, and tells what audio the stream has, through the video buffer's header.
+		static int sessionVolume = 50;
+		int audioVolume = sessionVolume;
+		bool audioMuted = true;
+		string shownAudioInfo = "";
+		bool audioPlayable = false;
+
+		void InitAudio() {
+			volumeSlider.Value = audioVolume;
+			volumeSlider.ValueChanged += (s, e) => {
+				audioVolume = (int)Math.Round(e.NewValue);
+				sessionVolume = audioVolume;
+				if (audioMuted && audioVolume > 0 && volumeSlider.IsMouseCaptureWithin) {
+					audioMuted = false;				//(turning it up while muted: wants to hear it)
+				}
+				ShowAudioState();
+			};
+			btnMute.Click += (s, e) => {
+				audioMuted = !audioMuted;
+				if (!audioMuted && audioVolume == 0) {
+					volumeSlider.Value = 50;		//(unmuted at 0: something to hear)
+				}
+				ShowAudioState();
+			};
+			ShowAudioState();
+		}
+
+		void ShowAudioState() {
+			bool silent = audioMuted || audioVolume == 0 || !audioPlayable;
+			speakerWaves.Visibility = silent ? Visibility.Collapsed : Visibility.Visible;
+			speakerMuted.Visibility = silent ? Visibility.Visible : Visibility.Collapsed;
+			speakerBody.Opacity = audioPlayable ? 1.0 : 0.5;
+			speakerMuted.Opacity = audioPlayable ? 1.0 : 0.5;
+			btnMute.IsEnabled = audioPlayable;
+			btnMute.ToolTip = audioMuted ? "Unmute" : "Mute";
+			volumeSlider.Visibility = audioPlayable ? Visibility.Visible : Visibility.Collapsed;
+		}
+
+		void UpdateAudio(VideoBuffer videoBuffer) {
+			string info;
+			using (var md = videoBuffer.Lock()) {
+				md.value.audioVolume = audioVolume;
+				md.value.audioMuted = audioMuted;
+				info = md.value.audioInfo;
+			}
+			if (info == shownAudioInfo) {
+				return;
+			}
+			shownAudioInfo = info;
+			if (String.IsNullOrEmpty(info)) {
+				audioPanel.Visibility = Visibility.Collapsed;		//(the stream isn't open yet)
+				return;
+			}
+			audioPlayable = info != "none" && !info.EndsWith(")");
+			audioInfo.Text = info == "none" ? "No audio" : info;
+			audioPanel.ToolTip = info == "none" ? "This stream has no audio track" :
+				!audioPlayable ? "This audio format isn't supported" : null;
+			audioPanel.Visibility = Visibility.Visible;
+			ShowAudioState();
+		}
+
 		private void BaseVideoPlayer_Loaded(object sender, RoutedEventArgs e) {
 			WatchOwnerKeys(Window.GetWindow(this));
 
