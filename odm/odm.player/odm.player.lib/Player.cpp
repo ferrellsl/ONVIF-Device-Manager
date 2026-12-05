@@ -25,6 +25,10 @@ namespace onvifmp{
 		audioFrame = nullptr;
 		resampler = nullptr;
 		resamplerRate = resamplerFormat = resamplerChannels = 0;
+		audioPlayingSince = audioMeasureStart = audioLastReport = 0;
+		audioMeasureSamples = 0;
+		audioMeasured = false;
+		audioRate = 0;
 	}
 
 	///<summary>The RTSP status behind an FFmpeg error from opening a stream (FFmpeg reports a
@@ -221,6 +225,7 @@ namespace onvifmp{
 
 		char camera[64];
 		playerlog::CameraOf(mediaStreamInfo->url, camera, sizeof(camera));
+		this->camera = camera;
 		watch.openDeadline = GetTickCount64() + openTime;
 		auto opened = Open(mediaStreamInfo, interrupt);
 		watch.openDeadline = 0;
@@ -466,6 +471,7 @@ namespace onvifmp{
 		bool muted = *(volatile const uint8_t*)vb->audioMuted != 0;
 		if(muted || volume == 0){
 			audioOutput.Stop();
+			audioPlayingSince = audioMeasureStart = 0;
 			return;
 		}
 		if(avcodec_send_packet(audioContext, packet) < 0){
@@ -507,10 +513,63 @@ namespace onvifmp{
 		if(frames <= 0){
 			return;
 		}
-		if(!audioOutput.IsOpen(frame->sample_rate, outChannels) && !audioOutput.Open(frame->sample_rate, outChannels)){
+		MeasureAudio(frame);
+		int rate = audioRate != 0 ? audioRate : frame->sample_rate;
+		if(!audioOutput.IsOpen(rate, outChannels) && !audioOutput.Open(rate, outChannels)){
 			return;
 		}
 		audioOutput.Play(audioSamples.data(), frames, volume);
+	}
+
+	///<summary>measures, once, how many samples a second the camera really sends (from 1 s to 9 s
+	///after the audio was unmuted), logs it, and plays at that rate when it is far from the announced
+	///one; then logs, once a minute, whether playback stuttered</summary>
+	void Player::MeasureAudio(const AVFrame* frame){
+		auto now = GetTickCount64();
+		if(audioPlayingSince == 0){
+			audioPlayingSince = now;
+			audioMeasureStart = 0;
+			audioLastReport = now;
+		}
+		if(!audioMeasured && now - audioPlayingSince >= 1000){
+			if(audioMeasureStart == 0){
+				audioMeasureStart = now;			//(from here: what arrived before was queued up)
+				audioMeasureSamples = 0;
+			}else{
+				audioMeasureSamples += frame->nb_samples;
+				auto elapsed = now - audioMeasureStart;
+				if(elapsed >= 8000){
+					audioMeasured = true;
+					int measured = (int)(audioMeasureSamples * 1000 / (long long)elapsed);
+					int announced = frame->sample_rate;
+					playerlog::Write(camera.c_str(), "audio: the camera sends %d samples/s (announced %d); %d channel(s); buffer %d ms, %d underrun(s), %d block(s) dropped so far",
+						measured, announced, frame->ch_layout.nb_channels, audioOutput.StartMilliseconds(), audioOutput.underruns, audioOutput.dropped);
+					if(abs(measured - announced) > announced / 6){
+						static const int standard[] = { 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000 };
+						int best = standard[0];
+						for(auto r: standard){
+							if(abs(r - measured) < abs(best - measured)){
+								best = r;
+							}
+						}
+						if(abs(best - measured) <= best / 10 && best != announced){
+							audioRate = best;
+							playerlog::Write(camera.c_str(), "audio: playing it at %d Hz instead", best);
+						}
+					}
+					audioOutput.underruns = audioOutput.dropped = 0;
+					audioLastReport = now;
+				}
+			}
+		}
+		if(audioMeasured && now - audioLastReport >= 60000){
+			if(audioOutput.underruns != 0 || audioOutput.dropped != 0){
+				playerlog::Write(camera.c_str(), "audio: in the last minute %d underrun(s), %d block(s) dropped; buffer %d ms",
+					audioOutput.underruns, audioOutput.dropped, audioOutput.StartMilliseconds());
+			}
+			audioOutput.underruns = audioOutput.dropped = 0;
+			audioLastReport = now;
+		}
 	}
 
 	void Player::Cleanup(){
@@ -524,6 +583,7 @@ namespace onvifmp{
 		audioOutput.Close();
 		swr_free(&resampler);
 		resamplerRate = resamplerFormat = resamplerChannels = 0;
+		audioPlayingSince = audioMeasureStart = 0;
 		av_frame_free(&audioFrame);
 		avcodec_free_context(&audioContext);
 		audioStream = -1;

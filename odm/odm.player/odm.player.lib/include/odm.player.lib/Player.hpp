@@ -46,6 +46,15 @@ namespace onvifmp{
 		vector<int16_t> audioSamples;		//(resampled audio, interleaved)
 		AudioOutput audioOutput;
 		string audioDescription;			//(for the log)
+		string camera;						//(host:port, for the log)
+		// (the camera's real sample rate, measured once audio has played for a while: some send
+		// at another rate than they announce)
+		ULONGLONG audioPlayingSince;		//(0: not playing)
+		ULONGLONG audioMeasureStart;		//(0: not measuring yet)
+		long long audioMeasureSamples;
+		bool audioMeasured;
+		int audioRate;						//(the rate to play at instead of the announced one; 0: as announced)
+		ULONGLONG audioLastReport;
 		int metadataStream;
 		int metadataSeqNum;
 		int shownWidth, shownHeight;		//(the size last described in the video buffer's info)
@@ -61,6 +70,7 @@ namespace onvifmp{
 		void DescribeAudio(const char* text);
 		void DecodeAudio(const AVPacket* packet);
 		void PlayAudio(const AVFrame* frame, int volume);
+		void MeasureAudio(const AVFrame* frame);
 		void Cleanup();
 	};
 }

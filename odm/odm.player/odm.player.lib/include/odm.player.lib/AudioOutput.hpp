@@ -9,9 +9,10 @@ namespace onvifmp{
 
 	///<summary>Plays a camera's live audio (16-bit PCM) on the default sound device, a little
 	///behind real time: it waits until about 120 ms are queued before it starts, and drops what
-	///comes in while more than about 400 ms are waiting, so the delay stays short however the
-	///camera's clock and the sound card's drift apart, and it starts over the same way when the
-	///stream pauses.</summary>
+	///comes in while far more is waiting, so the delay stays short however the camera's clock and
+	///the sound card's drift apart. When it runs dry (packets arriving in bursts, as over Wi-Fi)
+	///it waits for 40 ms more each time, up to 400 ms, so a jittery stream settles down instead of
+	///stuttering.</summary>
 	class AudioOutput{
 	public:
 		AudioOutput(){
@@ -19,6 +20,8 @@ namespace onvifmp{
 			sampleRate = channels = 0;
 			blockFrames = filled = next = 0;
 			paused = true;
+			startBlocks = minStartBlocks;
+			underruns = dropped = 0;
 			for(int i = 0; i < blockCount; ++i){
 				ZeroMemory(&headers[i], sizeof(headers[i]));
 			}
@@ -110,8 +113,9 @@ namespace onvifmp{
 	private:
 		static const int blockMilliseconds = 40;
 		static const int blockCount = 16;
-		static const int startBlocks = 3;			//(queued before playing starts: 120 ms)
-		static const int maxBlocks = 10;			//(queued at most: 400 ms; more is dropped)
+		static const int minStartBlocks = 3;		//(queued before playing starts: 120 ms at first,
+		static const int maxStartBlocks = 10;		// growing after each underrun to at most 400 ms)
+		static const int extraBlocks = 5;			//(queued at most: 200 ms beyond that; more is dropped)
 
 		HWAVEOUT wave;
 		WAVEHDR headers[blockCount];
@@ -121,6 +125,14 @@ namespace onvifmp{
 		int filled;				//(frames in the block being filled)
 		int next;				//(the block being filled)
 		bool paused;			//(waiting for startBlocks to be queued)
+		int startBlocks;
+
+	public:
+		int underruns;			//(times it ran dry, for the log)
+		int dropped;			//(blocks dropped for being too far behind, for the log)
+		int StartMilliseconds() const{ return startBlocks * blockMilliseconds; }
+
+	private:
 
 		int Queued() const{
 			int queued = 0;
@@ -135,12 +147,15 @@ namespace onvifmp{
 		void Submit(){
 			filled = 0;
 			int queued = Queued();
-			if(queued >= maxBlocks){
+			if(queued >= startBlocks + extraBlocks){
+				++dropped;
 				return;								//(too far behind: drop this block)
 			}
 			if(queued == 0 && !paused){
-				waveOutPause(wave);					//(ran dry: wait for a few blocks again)
+				waveOutPause(wave);					//(ran dry: wait for a few blocks again, one more than before)
 				paused = true;
+				++underruns;
+				startBlocks = min(maxStartBlocks, startBlocks + 1);
 			}
 			//(blocks play in order, and fewer than blockCount are queued, so this one has played)
 			auto& header = headers[next];
