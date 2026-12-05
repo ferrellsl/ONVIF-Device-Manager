@@ -1,6 +1,9 @@
 """Show which codecs an RTSP camera stream uses (from its DESCRIBE answer).
 
 Usage:  python rtsp_codec.py rtsp://192.168.2.58:554/11
+        python rtsp_codec.py --backchannel rtsp://192.168.2.58:554/11
+With --backchannel it asks for the ONVIF audio backchannel too (the camera's speaker):
+a camera that has one lists an extra audio track marked a=sendonly.
 Asks for the camera's user name and password (the password is not shown or stored).
 """
 import getpass
@@ -11,8 +14,13 @@ import sys
 from urllib.parse import urlsplit
 
 
+BACKCHANNEL = False
+
+
 def describe(sock, url, cseq, auth=None):
     request = 'DESCRIBE %s RTSP/1.0\r\nCSeq: %d\r\nAccept: application/sdp\r\nUser-Agent: rtsp_codec\r\n' % (url, cseq)
+    if BACKCHANNEL:
+        request += 'Require: www.onvif.org/ver20/backchannel\r\n'
     if auth:
         request += 'Authorization: %s\r\n' % auth
     sock.sendall((request + '\r\n').encode())
@@ -35,7 +43,12 @@ def describe(sock, url, cseq, auth=None):
 
 
 def main():
-    url = sys.argv[1] if len(sys.argv) > 1 else input('RTSP address: ').strip()
+    global BACKCHANNEL
+    args = sys.argv[1:]
+    if '--backchannel' in args:
+        BACKCHANNEL = True
+        args.remove('--backchannel')
+    url = args[0] if args else input('RTSP address: ').strip()
     parts = urlsplit(url)
     sock = socket.create_connection((parts.hostname, parts.port or 554), 5)
     sock.settimeout(5)
@@ -57,10 +70,21 @@ def main():
             import base64
             auth = 'Basic ' + base64.b64encode(('%s:%s' % (user, password)).encode()).decode()
         head, body = describe(sock, url, 2, auth)
-    print(head.split('\r\n')[0])
+    status = head.split('\r\n')[0]
+    print(status)
+    sendonly = False
     for line in body.splitlines():
-        if line.startswith(('m=', 'a=rtpmap', 'a=framesize', 'a=x-dimensions')):
+        if line.startswith(('m=', 'a=rtpmap', 'a=framesize', 'a=x-dimensions', 'a=sendonly', 'a=recvonly')):
             print('  ' + line)
+        if line.startswith('a=sendonly'):
+            sendonly = True
+    if BACKCHANNEL:
+        if ' 200 ' in status:
+            print('ONVIF backchannel: ' + ('YES (the a=sendonly audio track above)' if sendonly else 'none offered'))
+        elif ' 401 ' in status:
+            print('The login was refused: try again')
+        else:
+            print('ONVIF backchannel: the camera refused the request (none)')
 
 
 main()
