@@ -59,6 +59,17 @@
 				<Slider Name="volumeSlider" Width="90" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
 						IsMoveToPointEnabled="True" Focusable="False" VerticalAlignment="Center" Margin="4,0,6,0" ToolTip="Volume"/>
 				<TextBlock Name="audioInfo" Foreground="#FFFFFFFF" FontWeight="SemiBold" VerticalAlignment="Center"/>
+				<!--hold to talk through the camera's speaker (HiChip / CamHi cameras); shown once the camera answers-->
+				<Border Name="btnTalk" Margin="8,0,0,0" Padding="6,1,8,1" CornerRadius="3" Cursor="Hand" Visibility="Collapsed"
+						Background="#40FFFFFF" BorderBrush="#80FFFFFF" BorderThickness="1" ToolTip="Hold to talk through the camera's speaker">
+					<StackPanel Orientation="Horizontal">
+						<Canvas Width="10" Height="16" VerticalAlignment="Center">
+							<Path Fill="White" Data="M3,3 A2,2 0 0 1 7,3 L7,8 A2,2 0 0 1 3,8 Z"/>
+							<Path Stroke="White" StrokeThickness="1.4" Data="M1,6 L1,8 A4,4 0 0 0 9,8 L9,6 M5,12 L5,15 M2.5,15 L7.5,15"/>
+						</Canvas>
+						<TextBlock Name="talkText" Text="Talk" Foreground="#FFFFFFFF" FontWeight="SemiBold" Margin="5,0,0,0" VerticalAlignment="Center"/>
+					</StackPanel>
+				</Border>
 			</StackPanel>
 		</Border>
 

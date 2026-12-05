@@ -136,6 +136,9 @@ namespace odm.ui.activities {
 					break;
 			}
 			MediaStreamInfo mstrInfo = new MediaStreamInfo(model.mediaUri.uri, transp, utoken);
+			if (!account.IsAnonymous) {
+				InitTalk(model.mediaUri.uri, account.Name, account.Password);
+			}
 			disposables.Add(player.Play(mstrInfo, this));
 			InitPlayback(videoBuff);
 		}
@@ -388,14 +391,111 @@ namespace odm.ui.activities {
 				}
 			};
 			audioPanel.MouseLeftButtonUp += (s, e) => {
-				if (draggingVolume) {
+				if (draggingVolume || talkHeld) {
 					draggingVolume = false;
-					audioPanel.ReleaseMouseCapture();
+					audioPanel.ReleaseMouseCapture();		//(ends talking too: LostMouseCapture)
 					e.Handled = true;
 				}
 			};
-			audioPanel.LostMouseCapture += (s, e) => draggingVolume = false;
+			audioPanel.LostMouseCapture += (s, e) => {
+				draggingVolume = false;
+				if (talkHeld) {
+					StopTalk();
+				}
+			};
 			ShowAudioState();
+		}
+
+		//------------------------------------------------------------ push-to-talk
+		// HiChip / CamHi cameras take talk audio over their own web server (no ONVIF backchannel):
+		// when the camera answers that server's info request with ODM's login, a Talk button shows;
+		// held down, it sends the PC's default microphone to the camera's speaker. The camera's
+		// sound is muted meanwhile (its mic would pick up its own speaker).
+		CamHiTalk talk;
+		bool talkHeld;
+		System.Windows.Threading.DispatcherTimer talkMessageTimer;
+
+		void InitTalk(string streamUri, string user, string password) {
+			string host;
+			try {
+				host = new Uri(streamUri).Host;
+			} catch (Exception) {
+				return;
+			}
+			var dispatcher = Dispatcher;
+			Task.Factory.StartNew(() => {
+				if (!CamHiTalk.Probe(host, 80, user, password)) {
+					return;
+				}
+				dispatcher.BeginInvoke(new Action(() => {
+					if (talk != null) {
+						return;
+					}
+					talk = new CamHiTalk(host, 80, user, password);
+					talk.Connected += () => dispatcher.BeginInvoke(new Action(() => {
+						if (talkHeld) {
+							ShowTalk("Talking...", true);
+						}
+					}));
+					talk.Ended += failure => dispatcher.BeginInvoke(new Action(() => {
+						if (failure != null) {
+							talkHeld = false;
+							ShowTalk("Talk failed", false);
+							btnTalk.ToolTip = "Talking failed: " + failure;
+							ShowTalkLater("Talk", 4);
+						}
+					}));
+					disposables.Add(Disposable.Create(() => talk.Stop()));
+					btnTalk.Visibility = Visibility.Visible;
+				}));
+			});
+		}
+
+		void StartTalk() {
+			if (talk == null || talkHeld) {
+				return;
+			}
+			if (talk.Busy) {
+				ShowTalk("Wait...", false);			//(the last session is still closing)
+				ShowTalkLater("Talk", 1.5);
+				return;
+			}
+			talkHeld = true;
+			btnTalk.ToolTip = "Hold to talk through the camera's speaker";
+			ShowTalk("Connecting...", true);
+			talk.Start();
+		}
+
+		void StopTalk() {
+			talkHeld = false;
+			if (talk != null) {
+				talk.Stop();
+			}
+			ShowTalk("Talk", false);
+		}
+
+		void ShowTalk(string text, bool active) {
+			if (talkMessageTimer != null) {
+				talkMessageTimer.Stop();
+			}
+			talkText.Text = text;
+			btnTalk.Background = new SolidColorBrush(active ? System.Windows.Media.Color.FromArgb(0xD0, 0xD0, 0x20, 0x20) : System.Windows.Media.Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+		}
+
+		void ShowTalkLater(string text, double seconds) {
+			if (talkMessageTimer == null) {
+				talkMessageTimer = new System.Windows.Threading.DispatcherTimer();
+				talkMessageTimer.Tick += (s, e) => {
+					talkMessageTimer.Stop();
+					if (!talkHeld) {
+						talkText.Text = (string)talkMessageTimer.Tag;
+					}
+				};
+			}
+			talkMessageTimer.Stop();
+			talkMessageTimer.Tag = text;
+			talkMessageTimer.Interval = TimeSpan.FromSeconds(seconds);
+			talkMessageTimer.Start();
 		}
 
 		void ToggleMute() {
@@ -412,7 +512,7 @@ namespace odm.ui.activities {
 		bool draggingVolume;
 
 		bool AudioControlsAt(System.Windows.Input.MouseEventArgs e) {
-			return IsVisible && audioPlayable && audioPanel.IsVisible && Within(e, audioPanel);
+			return IsVisible && audioPanel.IsVisible && Within(e, audioPanel);
 		}
 
 		static bool Within(System.Windows.Input.MouseEventArgs e, FrameworkElement element) {
@@ -439,7 +539,12 @@ namespace odm.ui.activities {
 				return;
 			}
 			e.Handled = true;
-			if (Within(e, btnMute)) {
+			if (talk != null && btnTalk.IsVisible && Within(e, btnTalk)) {
+				audioPanel.CaptureMouse();
+				StartTalk();
+			} else if (!audioPlayable) {
+				return;
+			} else if (Within(e, btnMute)) {
 				if (e.ClickCount == 1) {
 					ToggleMute();
 				}
@@ -451,7 +556,7 @@ namespace odm.ui.activities {
 		}
 
 		void OwnerPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) {
-			if (!AudioControlsAt(e)) {
+			if (!AudioControlsAt(e) || !audioPlayable) {
 				return;
 			}
 			e.Handled = true;
@@ -473,7 +578,7 @@ namespace odm.ui.activities {
 			string info;
 			using (var md = videoBuffer.Lock()) {
 				md.value.audioVolume = audioVolume;
-				md.value.audioMuted = audioMuted;
+				md.value.audioMuted = audioMuted || talkHeld;
 				info = md.value.audioInfo;
 			}
 			if (info == shownAudioInfo) {
