@@ -378,19 +378,84 @@ namespace odm.ui.activities {
 			volumeSlider.ValueChanged += (s, e) => {
 				audioVolume = (int)Math.Round(e.NewValue);
 				sessionVolume = audioVolume;
-				if (audioMuted && audioVolume > 0 && volumeSlider.IsMouseCaptureWithin) {
-					audioMuted = false;				//(turning it up while muted: wants to hear it)
-				}
 				ShowAudioState();
 			};
-			btnMute.Click += (s, e) => {
-				audioMuted = !audioMuted;
-				if (!audioMuted && audioVolume == 0) {
-					volumeSlider.Value = 50;		//(unmuted at 0: something to hear)
+			btnMute.Click += (s, e) => ToggleMute();
+			//(dragging the volume, once a press on the slider has captured the mouse: see OwnerPreviewMouseDown)
+			audioPanel.MouseMove += (s, e) => {
+				if (draggingVolume) {
+					SetVolumeAt(e);
 				}
-				ShowAudioState();
 			};
+			audioPanel.MouseLeftButtonUp += (s, e) => {
+				if (draggingVolume) {
+					draggingVolume = false;
+					audioPanel.ReleaseMouseCapture();
+					e.Handled = true;
+				}
+			};
+			audioPanel.LostMouseCapture += (s, e) => draggingVolume = false;
 			ShowAudioState();
+		}
+
+		void ToggleMute() {
+			audioMuted = !audioMuted;
+			if (!audioMuted && audioVolume == 0) {
+				volumeSlider.Value = 50;		//(unmuted at 0: something to hear)
+			}
+			ShowAudioState();
+		}
+
+		// Pages draw things over the video (on Live video an alarm list covers all of it), which
+		// take the mouse before the audio controls can, so presses on the audio panel are taken at
+		// the window first (as the full-screen double-click is) and handled here.
+		bool draggingVolume;
+
+		bool AudioControlsAt(System.Windows.Input.MouseEventArgs e) {
+			return IsVisible && audioPlayable && audioPanel.IsVisible && Within(e, audioPanel);
+		}
+
+		static bool Within(System.Windows.Input.MouseEventArgs e, FrameworkElement element) {
+			var at = e.GetPosition(element);
+			return at.X >= 0 && at.Y >= 0 && at.X < element.ActualWidth && at.Y < element.ActualHeight;
+		}
+
+		void SetVolumeAt(System.Windows.Input.MouseEventArgs e) {
+			const double ends = 5;			//(about half the thumb: where the track starts and ends)
+			var width = volumeSlider.ActualWidth - 2 * ends;
+			if (width <= 0) {
+				return;
+			}
+			var fraction = Math.Max(0, Math.Min(1, (e.GetPosition(volumeSlider).X - ends) / width));
+			if (audioMuted && fraction > 0) {
+				audioMuted = false;				//(turning it up while muted: wants to hear it)
+			}
+			volumeSlider.Value = Math.Round(fraction * 100);
+			ShowAudioState();
+		}
+
+		void OwnerPreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) {
+			if (e.ChangedButton != System.Windows.Input.MouseButton.Left || !AudioControlsAt(e)) {
+				return;
+			}
+			e.Handled = true;
+			if (Within(e, btnMute)) {
+				if (e.ClickCount == 1) {
+					ToggleMute();
+				}
+			} else if (Within(e, volumeSlider)) {
+				draggingVolume = true;
+				audioPanel.CaptureMouse();
+				SetVolumeAt(e);
+			}
+		}
+
+		void OwnerPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) {
+			if (!AudioControlsAt(e)) {
+				return;
+			}
+			e.Handled = true;
+			volumeSlider.Value = Math.Max(0, Math.Min(100, volumeSlider.Value + (e.Delta > 0 ? 5 : -5)));
 		}
 
 		void ShowAudioState() {
@@ -546,18 +611,22 @@ namespace odm.ui.activities {
 				ownerMouseDown = OwnerMouseDown;
 			}
 			if (ownerWindow != null) {
+				ownerWindow.PreviewMouseDown -= OwnerPreviewMouseDown;
+				ownerWindow.PreviewMouseWheel -= OwnerPreviewMouseWheel;
 				ownerWindow.PreviewKeyDown -= OwnerPreviewKeyDown;
 				ownerWindow.RemoveHandler(UIElement.MouseLeftButtonDownEvent, ownerMouseDown);
 			}
 			ownerWindow = owner;
 			if (ownerWindow != null) {
+				ownerWindow.PreviewMouseDown += OwnerPreviewMouseDown;
+				ownerWindow.PreviewMouseWheel += OwnerPreviewMouseWheel;
 				ownerWindow.PreviewKeyDown += OwnerPreviewKeyDown;
 				ownerWindow.AddHandler(UIElement.MouseLeftButtonDownEvent, ownerMouseDown, true);
 			}
 		}
 
 		void OwnerMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) {
-			if (e.ClickCount != 2 || !IsVisible || Interactive(e.OriginalSource as DependencyObject)) {
+			if (e.ClickCount != 2 || !IsVisible || Interactive(e.OriginalSource as DependencyObject) || AudioControlsAt(e)) {
 				return;
 			}
 			var at = e.GetPosition(_imgVIew);
