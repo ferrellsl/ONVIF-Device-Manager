@@ -20,7 +20,7 @@ This is that ODM, brought up to date:
   it; Esc, F11 or another double-click goes back.
 - **Camera audio.** When the stream has sound (G.711 µ-law or A-law, G.726,
   AAC, Opus, L16 or MP3), it plays along with the video. A speaker button, a
-  volume slider and the audio codec sit at the bottom left of the video; every
+  volume slider and the audio codec sit at the bottom center of the video; every
   video starts muted, and the volume you pick is kept until ODM closes. A
   stream without sound says "No audio". Tested with G.711 A-law cameras.
 - **Push-to-talk (experimental).** Hold the Talk button to speak through the
@@ -91,7 +91,7 @@ saved logins, and a code-signed installer. If you need those, use theirs.
 
 ## Installing
 
-Download `ODM-2.6.0-setup.exe` from the [Releases](../../releases) page and run
+Download `ODM-2.6.1-setup.exe` from the [Releases](../../releases) page and run
 it. It needs 64-bit Windows 10 or 11 with .NET Framework 4.8 (part of Windows
 10 since the May 2019 update, and of Windows 11). Everything else, including
 FFmpeg and the Visual C++ runtime, comes with it.
