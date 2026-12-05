@@ -382,25 +382,6 @@ namespace odm.ui.activities {
 				ShowAudioState();
 			};
 			btnMute.Click += (s, e) => ToggleMute();
-			//(dragging the volume, once a press on the slider has captured the mouse: see OwnerPreviewMouseDown)
-			audioPanel.MouseMove += (s, e) => {
-				if (draggingVolume) {
-					SetVolumeAt(e);
-				}
-			};
-			audioPanel.MouseLeftButtonUp += (s, e) => {
-				if (audioPanel.IsMouseCaptured) {
-					draggingVolume = false;
-					audioPanel.ReleaseMouseCapture();		//(ends talking too: LostMouseCapture)
-					e.Handled = true;
-				}
-			};
-			audioPanel.LostMouseCapture += (s, e) => {
-				draggingVolume = false;
-				if (talkHeld) {
-					StopTalk();
-				}
-			};
 			ShowAudioState();
 		}
 
@@ -455,9 +436,6 @@ namespace odm.ui.activities {
 						if (failure != null) {
 							TalkLog.Write(camera, "talking failed: " + failure);
 							talkHeld = false;
-							if (audioPanel.IsMouseCaptured && !draggingVolume) {
-								audioPanel.ReleaseMouseCapture();	//(else every click would still come here)
-							}
 							ShowTalk("Talk failed", false);
 							btnTalk.ToolTip = "Talking failed: " + failure;
 							ShowTalkLater("Talk", 4);
@@ -559,8 +537,8 @@ namespace odm.ui.activities {
 			}
 			e.Handled = true;
 			if (talk != null && btnTalk.IsVisible && Within(e, btnTalk)) {
-				audioPanel.CaptureMouse();
 				StartTalk();
+				WatchHold();
 			} else if (!audioPlayable) {
 				return;
 			} else if (Within(e, btnMute)) {
@@ -569,9 +547,52 @@ namespace odm.ui.activities {
 				}
 			} else if (Within(e, volumeSlider)) {
 				draggingVolume = true;
-				audioPanel.CaptureMouse();
+				SetVolumeAt(e);
+				WatchHold();
+			}
+		}
+
+		// A held Talk button or a volume drag is followed through the window's own mouse events, never
+		// by capturing the mouse (a capture left behind would keep every click in this view), and a
+		// timer ends it once the physical button is up, wherever the mouse went meanwhile.
+		System.Windows.Threading.DispatcherTimer holdTimer;
+
+		void WatchHold() {
+			if (holdTimer == null) {
+				holdTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+				holdTimer.Tick += (s, e) => {
+					if (System.Windows.Input.Mouse.LeftButton != System.Windows.Input.MouseButtonState.Pressed || !IsVisible) {
+						EndHold();
+					}
+				};
+			}
+			holdTimer.Start();
+		}
+
+		void EndHold() {
+			if (holdTimer != null) {
+				holdTimer.Stop();
+			}
+			draggingVolume = false;
+			if (talkHeld) {
+				StopTalk();
+			}
+		}
+
+		void OwnerPreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e) {
+			if (draggingVolume) {
 				SetVolumeAt(e);
 			}
+		}
+
+		void OwnerPreviewMouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e) {
+			if (e.ChangedButton == System.Windows.Input.MouseButton.Left && (draggingVolume || talkHeld)) {
+				EndHold();
+			}
+		}
+
+		void OwnerDeactivated(object sender, EventArgs e) {
+			EndHold();
 		}
 
 		void OwnerPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) {
@@ -737,6 +758,10 @@ namespace odm.ui.activities {
 			if (ownerWindow != null) {
 				ownerWindow.PreviewMouseDown -= OwnerPreviewMouseDown;
 				ownerWindow.PreviewMouseWheel -= OwnerPreviewMouseWheel;
+				ownerWindow.PreviewMouseMove -= OwnerPreviewMouseMove;
+				ownerWindow.PreviewMouseUp -= OwnerPreviewMouseUp;
+				ownerWindow.Deactivated -= OwnerDeactivated;
+				EndHold();
 				ownerWindow.PreviewKeyDown -= OwnerPreviewKeyDown;
 				ownerWindow.RemoveHandler(UIElement.MouseLeftButtonDownEvent, ownerMouseDown);
 			}
@@ -744,6 +769,9 @@ namespace odm.ui.activities {
 			if (ownerWindow != null) {
 				ownerWindow.PreviewMouseDown += OwnerPreviewMouseDown;
 				ownerWindow.PreviewMouseWheel += OwnerPreviewMouseWheel;
+				ownerWindow.PreviewMouseMove += OwnerPreviewMouseMove;
+				ownerWindow.PreviewMouseUp += OwnerPreviewMouseUp;
+				ownerWindow.Deactivated += OwnerDeactivated;
 				ownerWindow.PreviewKeyDown += OwnerPreviewKeyDown;
 				ownerWindow.AddHandler(UIElement.MouseLeftButtonDownEvent, ownerMouseDown, true);
 			}
