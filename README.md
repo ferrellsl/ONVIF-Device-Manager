@@ -85,6 +85,8 @@ differently (as of November 2026):
   folder.
 - **Both have Media2 for H.265 encoder settings** (since 2.5 here), written
   separately.
+- **Audio** Since 2.6.0, there has been audio output with volume and mute
+  controls plus the ability to use your PC's microphone in push-to-talk mode.
 
 Apra's fork has things this one doesn't: HTTPS/TLS and RTSPS cameras, several
 saved logins, and a code-signed installer. If you need those, use theirs.
