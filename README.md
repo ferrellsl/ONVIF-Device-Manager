@@ -62,7 +62,7 @@ This is that ODM, brought up to date:
   the wrong encoding. Change such a camera's encoding in its own web page.
 - **Builds with today's tools:** Visual Studio 2019, .NET Framework 4.8, 64-bit.
 
-![ODM playing an H.265 camera (taken with 2.4, before Media2: the Video streaming page warns that the camera reports H264)](docs/screenshot.jpg)
+![ODM 2.6.1 playing an H.265 camera with audio on: the volume slider, the G.711 A-law 8 kHz codec label and the Talk button sit at the bottom center of the video](docs/screenshot.jpg)
 
 ## Why this fork?
 
