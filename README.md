@@ -75,7 +75,7 @@ This is that ODM, brought up to date:
 There are now three ODMs: the original 2.2.250 on SourceForge, which can't play
 H.265; the [Apra Labs fork](https://github.com/Apra-Labs/ONVIF-Device-Manager),
 which added H.265 in April 2026; and this one. Here is what this one does
-differently (as of November 2026):
+differently (as of December 2026):
 
 - **One video engine, no live555.** FFmpeg both receives the RTSP stream and
   decodes it. The 2013 live555 library isn't patched here, it's gone, so there
@@ -93,6 +93,11 @@ differently (as of November 2026):
   separately.
 - **Audio** Since 2.6.0, there has been audio output with volume and mute
   controls plus the ability to use your PC's microphone in push-to-talk mode.
+- **Recording (DVR)** Since 2.7.0, a Windows service records your cameras
+  around the clock, with or without ODM open, deletes old recordings by age and
+  free space, and plays them back in ODM on a timeline with export of clips.
+  Neither the original ODM nor Apra's fork (as of v3.1.0) has a recorder like
+  it. See [Recording](#recording).
 
 Apra's fork has things this one doesn't: HTTPS/TLS and RTSPS cameras, several
 saved logins, and a code-signed installer. If you need those, use theirs.
