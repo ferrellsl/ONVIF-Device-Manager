@@ -640,7 +640,15 @@ namespace odm.ui.views {
 				var dayStart = new DateTimeOffset(shownDay.Date, TimeZoneInfo.Local.GetUtcOffset(shownDay.Date)).ToUnixTimeMilliseconds();
 				var dayEnd = new DateTimeOffset(shownDay.Date.AddDays(1), TimeZoneInfo.Local.GetUtcOffset(shownDay.Date.AddDays(1))).ToUnixTimeMilliseconds();
 				timeline.SetDay(dayStart, dayEnd, files.Select(f => new KeyValuePair<long, long>(f.StartMs, f.EndMs)));
-				if (ended == 3 && newer && player != null) {
+				// (ended: a newer file to go on into, or the file being written couldn't be read yet - it had
+				// just been started - and is worth another try)
+				long size = 0;
+				try { size = new FileInfo(files.Last().path).Length; } catch (IOException) { }
+				var growing = size != lastSize;
+				lastSize = size;
+				var retry = !newer && !files.Last().finished && growing && DateTime.UtcNow - lastRestart > TimeSpan.FromSeconds(5);
+				if (ended == 3 && (newer || retry) && player != null) {
+					lastRestart = DateTime.UtcNow;
 					var at = timeline.Position;
 					var wasPaused = paused;
 					StopPlayer();
@@ -672,6 +680,8 @@ namespace odm.ui.views {
 		}
 
 		long pendingSeek = -1;
+		DateTime lastRestart = DateTime.MinValue;
+		long lastSize = -1;			//(the size of the file being written, at the last look)
 		long playerLastStart = -1;		//(the start of the last recording the player was given)
 
 		void StopPlayer() {
