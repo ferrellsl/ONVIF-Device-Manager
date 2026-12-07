@@ -140,7 +140,7 @@ recording when ODM is closed or nobody is logged in.
   at 1×). Playing today's recording, it keeps up as the recorder writes.
 - **Export.** Mark a start and an end, then **Export...** saves that part as a
   single `.mkv` clip, copied without re-encoding.
-- **Network drives.** The recordings folder can be a network share, such as
+- **Network drives (SMB shares).** The recordings folder can be a Windows/SMB network share on a NAS, router or another PC, such as
   `\\nas\video\ODM`, with the NAS's user name and password if it needs one. A
   drive letter mapped to a share is changed to its `\\server\share` path, since
   the service can't see your mapped drives. This is supported but hasn't been
