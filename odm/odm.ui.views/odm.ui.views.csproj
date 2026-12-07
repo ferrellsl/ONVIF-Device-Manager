@@ -57,6 +57,8 @@
     <Reference Include="WindowsBase" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.ServiceModel" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.ServiceProcess" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="Microsoft.Expression.Interactions">
       <HintPath>..\..\packages\Prism.4.1.0.0\lib\NET40\Microsoft.Expression.Interactions.dll</HintPath>
@@ -143,6 +145,9 @@
     <Compile Include="core\CamHiTalk.cs" />
     <Compile Include="core\OnvifBackchannelTalk.cs" />
     <Compile Include="core\TalkAudio.cs" />
+    <Compile Include="core\Recorder.cs" />
+    <Compile Include="views\RecordingsView.cs" />
+    <Compile Include="controls\RecordingTimeline.cs" />
     <Compile Include="core\ConfiguratorFactory.cs" />
     <Compile Include="core\ScopesHolder.cs" />
     <Compile Include="core\TLSManager.cs" />

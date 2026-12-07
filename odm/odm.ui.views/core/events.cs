@@ -206,6 +206,7 @@ namespace odm.ui.views {
     public class AnalyticsClick : CompositePresentationEvent<ChannelLinkEventArgs> { }
     public class RulesClick : CompositePresentationEvent<ChannelLinkEventArgs> { }
     public class LiveVideoClick : CompositePresentationEvent<ChannelLinkEventArgs> { }
+    public class RecordingClick : CompositePresentationEvent<ChannelLinkEventArgs> { }
     public class VideoStreamingClick : CompositePresentationEvent<ChannelLinkEventArgs> { }
     public class MetadataClick : CompositePresentationEvent<MetadataEventArgs> { }
     public class EventsClick : CompositePresentationEvent<ChannelLinkEventArgs> { }

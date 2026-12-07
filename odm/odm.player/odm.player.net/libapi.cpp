@@ -144,6 +144,7 @@ namespace odm{
 					onvifmpVideoBuffer->audioInfoSize = VideoBuffer::AUDIO_INFO_SIZE;
 					onvifmpVideoBuffer->audioVolume = static_cast<uint8_t*>(videoBufferLock->value->audioVolumePtr.ToPointer());
 					onvifmpVideoBuffer->audioMuted = static_cast<uint8_t*>(videoBufferLock->value->audioMutedPtr.ToPointer());
+					onvifmpVideoBuffer->playback = static_cast<uint8_t*>(videoBufferLock->value->playbackPtr.ToPointer());
 					//onvifmpVideoBuffer.width = videoBuffer
 					onvifmpInstance->SetVideoOutput(onvifmpVideoBuffer);
 				}

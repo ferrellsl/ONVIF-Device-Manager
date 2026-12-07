@@ -276,6 +276,7 @@ namespace odm.ui.viewModels {
 			if (profile.videoEncoderConfiguration != null) {
 				Buttons.Add(new LiveVideoButton(container.Resolve<EventAggregator>(), session, videoSource.token, profile, curAccount, dataProcInfo));
 				Buttons.Add(new VideoStreamingButton(container.Resolve<EventAggregator>(), session, videoSource.token, profile, curAccount, dataProcInfo));
+				Buttons.Add(new RecordingButton(container.Resolve<EventAggregator>(), session, videoSource.token, profile, curAccount, dataProcInfo));
 			}
 			if (devcap.imaging != null && devcap.imaging.xAddr != null && devcap.imaging.xAddr != string.Empty)
 				Buttons.Add(new ImagingButton(container.Resolve<EventAggregator>(), session, videoSource.token, profile, curAccount, dataProcInfo));

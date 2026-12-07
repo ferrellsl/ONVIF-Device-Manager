@@ -182,6 +182,10 @@ namespace onvifmp{
 	}
 
 	void Player::Run(MediaStreamInfo* mediaStreamInfo, IPlaybackController* playbackController){
+		if(strncmp(mediaStreamInfo->url, "odmplay:", 8) == 0){
+			RunRecordings(mediaStreamInfo->url, playbackController);
+			return;
+		}
 		struct PlaybackSession: IPlaybackSession{
 			atomic<bool> disposed;
 			PlaybackSession(){

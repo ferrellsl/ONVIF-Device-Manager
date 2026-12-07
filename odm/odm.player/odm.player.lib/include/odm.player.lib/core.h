@@ -33,6 +33,28 @@ namespace onvifmp{
 		int audioInfoSize;
 		const uint8_t* audioVolume;	//set by the UI: 0-100 (nullptr: no audio)
 		const uint8_t* audioMuted;	//set by the UI: nonzero = muted
+		//playing recordings: the UI's commands and the player's position (layout in PlaybackBlock)
+		uint8_t* playback;
+	};
+
+	///<summary>the shared header's block for playing recordings (VideoBuffer.PLAYBACK_OFFSET in the
+	///UI): the UI sets the first five fields, the player the rest</summary>
+	struct PlaybackBlock{
+		int32_t paused;				//UI: nonzero = paused
+		int32_t speedPercent;		//UI: 25-1600 (100 = real time; sound only at 100)
+		int32_t stepSeq;			//UI: raised by one to show the next frame while paused
+		int32_t seekSeq;			//UI: raised by one after setting seekUtcMs
+		int64_t seekUtcMs;			//UI: where to go (ms since 1970, UTC)
+		int64_t positionUtcMs;		//player: the moment of the picture shown
+		int32_t state;				//player: PlaybackState
+		int32_t reserved;
+	};
+	enum PlaybackState{
+		PlaybackLoading = 0,
+		PlaybackPlaying = 1,
+		PlaybackPaused = 2,
+		PlaybackEnded = 3,			//(past the last recording)
+		PlaybackFailed = 4			//(no recording could be opened)
 	};
 
 	enum StreamTransport{

@@ -107,7 +107,16 @@ namespace odm.ui.activities {
 		IPlayer player;
 		VideoBuffer videoBuff;
 
+		/// <summary>playing recordings (an "odmplay:" url) rather than a camera</summary>
+		bool recordingsMode;
+
+		/// <summary>the shared header, for the Recordings view's controls (null before the player starts)</summary>
+		public IDisposable<MappedData> LockVideoBuffer() {
+			return videoBuff != null ? videoBuff.Lock() : null;
+		}
+
 		void VideoStartup(Model model) {
+			recordingsMode = model.mediaUri.uri != null && model.mediaUri.uri.StartsWith("odmplay:");
 			player = new HostedPlayer();
 			var res = model.encoderResolution;
 			videoBuff = new VideoBuffer(res.width, res.height);
@@ -136,7 +145,15 @@ namespace odm.ui.activities {
 					break;
 			}
 			MediaStreamInfo mstrInfo = new MediaStreamInfo(model.mediaUri.uri, transp, utoken);
-			InitTalk(model.mediaUri.uri, account.IsAnonymous ? "" : account.Name, account.IsAnonymous ? "" : account.Password);
+			if (recordingsMode) {
+				//(recordings: their own controls; nothing to talk to, and no signal while paused is normal)
+				var pauseButtons = btnPause.Parent as FrameworkElement;
+				if (pauseButtons != null) {
+					pauseButtons.Visibility = Visibility.Collapsed;
+				}
+			} else {
+				InitTalk(model.mediaUri.uri, account.IsAnonymous ? "" : account.Name, account.IsAnonymous ? "" : account.Password);
+			}
 			disposables.Add(player.Play(mstrInfo, this));
 			InitPlayback(videoBuff);
 		}
@@ -361,7 +378,7 @@ namespace odm.ui.activities {
 			renderingFps.Text = String.Format("rendering fps: {0:F1}", statistics.avgRenderingFps);
 			decodingFps.Text = String.Format("decoding fps: {0:F1}", statistics.avgDecodingFps);
 			noSignalPanel.Visibility =
-				statistics.isNoSignal ? Visibility.Visible : Visibility.Hidden;
+				statistics.isNoSignal && !recordingsMode ? Visibility.Visible : Visibility.Hidden;
 
 		}
 		//------------------------------------------------------------ audio

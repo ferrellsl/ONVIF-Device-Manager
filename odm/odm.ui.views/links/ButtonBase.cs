@@ -323,6 +323,16 @@ namespace odm.ui.links {
 
         public LinkButtonsStrings Titles { get { return LinkButtonsStrings.instance; } }
     }
+    /// <summary>the camera's recordings (ODM Recorder): whether it is recorded, and playback</summary>
+    public class RecordingButton : ChannelButtonBase {
+		public RecordingButton(IEventAggregator eventAggregator, INvtSession session, String channelToken, Profile profile, Account currentAccount, IVideoInfo videoInfo)
+            : base(eventAggregator, session, currentAccount, channelToken, profile, videoInfo) {
+            LinkName = "Recording";
+        }
+        public override void ButtonClick() {
+            eventAggregator.GetEvent<RecordingClick>().Publish(GetEventArg());
+        }
+    }
     public class VideoStreamingButton : ChannelButtonBase {
 		public VideoStreamingButton(IEventAggregator eventAggregator, INvtSession session, String channelToken, Profile profile, Account currentAccount, IVideoInfo videoInfo)
             : base(eventAggregator, session, currentAccount, channelToken, profile, videoInfo) {

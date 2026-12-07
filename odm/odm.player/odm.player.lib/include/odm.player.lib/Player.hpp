@@ -28,6 +28,14 @@ namespace onvifmp{
 		///again (after a growing delay), unless the camera refuses the credentials</summary>
 		void Run(MediaStreamInfo* mediaStreamInfo, IPlaybackController* playbackController);
 
+		///<summary>a recording to play: its moment (ms since 1970, UTC), length and file</summary>
+		struct Recording{
+			int64_t startMs;
+			int64_t lengthMs;
+			string path;					//(UTF-8)
+		};
+
+
 	protected:
 		shared_ptr<VideoBuffer> videoBuffer;
 		MetadataListener metadataListener;
@@ -59,6 +67,11 @@ namespace onvifmp{
 		int metadataSeqNum;
 		int shownWidth, shownHeight;		//(the size last described in the video buffer's info)
 		int openError;						//(why Open last failed: an AVERROR)
+
+		///<summary>plays recordings (the url "odmplay:" + base64 of lines "<start ms> <length ms> <path>"),
+		///one after another, at the pace, position and speed the UI sets in the playback block</summary>
+		void RunRecordings(const char* url, IPlaybackController* playbackController);
+		bool OpenRecording(const Recording& recording);
 
 		static string UrlWithCredentials(const MediaStreamInfo* mediaStreamInfo);
 		bool Open(MediaStreamInfo* mediaStreamInfo, AVIOInterruptCB interrupt);

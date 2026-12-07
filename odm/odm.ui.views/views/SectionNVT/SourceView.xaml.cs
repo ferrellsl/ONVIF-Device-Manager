@@ -172,6 +172,7 @@ namespace odm.ui.views.SectionNVT {
 			if (args.selectedProfile.videoEncoderConfiguration != null) {
 				Buttons.Add(new LiveVideoButton(container.Resolve<EventAggregator>(), args.nvtSession, vsToken, args.selectedProfile, curAccount, dataProcInfo));
 				Buttons.Add(new VideoStreamingButton(container.Resolve<EventAggregator>(), args.nvtSession, vsToken, args.selectedProfile, curAccount, dataProcInfo));
+				Buttons.Add(new RecordingButton(container.Resolve<EventAggregator>(), args.nvtSession, vsToken, args.selectedProfile, curAccount, dataProcInfo));
 			}
 
 			var imgCaps = args.capabilities.imaging;

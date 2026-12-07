@@ -76,6 +76,7 @@ namespace odm.controllers {
 			eventAggregator.GetEvent<ProfilesClick>().Subscribe(ProfilesClick, false);
 			eventAggregator.GetEvent<PTZClick>().Subscribe(PTZClick, false);
 			eventAggregator.GetEvent<LiveVideoClick>().Subscribe(LiveVideoClick, false);
+			eventAggregator.GetEvent<RecordingClick>().Subscribe(RecordingClick, false);
 			eventAggregator.GetEvent<ImagingClick>().Subscribe(ImagingClick, false);
 			eventAggregator.GetEvent<VideoStreamingClick>().Subscribe(VideoStreamingClick, false);
 			eventAggregator.GetEvent<MetadataClick>().Subscribe(MetadataClick, false);
@@ -573,6 +574,18 @@ namespace odm.controllers {
 				}, err => {
 					dbg.Error(err);
 				});
+		}
+
+		void RecordingClick(ChannelLinkEventArgs evarg) {
+			ReleaseViewModels(RegionNames.reg_property);
+
+			ContentColumn column = new ContentColumn();
+			ShowView(column, "RecordingClick", RegionNames.reg_property);
+			column.Title = "Recording";
+			var view = new RecordingsView(evarg);
+			column.Content = view;
+			Ctxdisp = Disposable.Empty;
+			UIdisp = view;
 		}
 
 		void PTZClick(ChannelLinkEventArgs evarg) {

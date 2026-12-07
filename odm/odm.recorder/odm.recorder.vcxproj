@@ -67,6 +67,7 @@
     <ClCompile Include="CameraRecorder.cpp" />
     <ClCompile Include="Manager.cpp" />
     <ClCompile Include="SelfTest.cpp" />
+    <ClCompile Include="Export.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

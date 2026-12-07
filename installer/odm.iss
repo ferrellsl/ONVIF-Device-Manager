@@ -1,8 +1,8 @@
-; ONVIF Device Manager installer (Inno Setup 6): iscc installer\odm.iss
+﻿; ONVIF Device Manager installer (Inno Setup 6): iscc installer\odm.iss
 ; Build the solution first (Release|x64).
 
 #define AppName "ONVIF Device Manager"
-#define AppVersion "2.6.1"
+#define AppVersion "2.7.0"
 #define Bin "..\odm\odm.ui.app\bin\Release\x64"
 #define Crt "C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\VC\Redist\MSVC\14.29.30133\x64\Microsoft.VC142.CRT"
 
@@ -52,8 +52,14 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\odm.exe"; WorkingDir: "{app}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Run]
+; the ODM Recorder service (records the cameras ticked in ODM's Recording page; idle until then)
+Filename: "{app}\odm-recorder.exe"; Parameters: "--install"; StatusMsg: "Setting up the ODM Recorder service..."; Flags: runhidden waituntilterminated
 ; (ODM needs administrator rights, so it starts with the installer's - as a normal user it can't: error 740)
 Filename: "{app}\odm.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runascurrentuser
+
+[UninstallRun]
+; (recordings and the recorder's settings are kept)
+Filename: "{app}\odm-recorder.exe"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveRecorder"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\logs"
@@ -67,4 +73,15 @@ begin
   Result := RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', release) and (release >= 528040);
   if not Result then
     MsgBox('{#AppName} needs the .NET Framework 4.8. Install it from Microsoft (https://dotnet.microsoft.com/download/dotnet-framework/net48), then run this setup again.', mbError, MB_OK);
+end;
+
+// the recorder service holds odm-recorder.exe and the FFmpeg DLLs: stopped before they're replaced
+// (--install starts it again)
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop ODMRecorder', '', SW_HIDE, ewWaitUntilTerminated, code);
+  Sleep(3000);
+  Result := '';
 end;

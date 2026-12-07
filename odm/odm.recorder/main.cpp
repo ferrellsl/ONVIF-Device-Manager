@@ -5,6 +5,7 @@
 //   odm-recorder.exe --uninstall  stops and removes it
 //   odm-recorder.exe --console    records in this window instead, until Enter (for testing)
 //   odm-recorder.exe --selftest   checks the recorder's decisions (names, rotation, retention)
+//   odm-recorder.exe --export ... copies part of the recordings into one file (ODM's Export)
 
 #include "Manager.hpp"
 
@@ -157,6 +158,7 @@ static int RunInConsole(){
 }
 
 int SelfTest();
+int Export(int argc, wchar_t** argv);
 
 int wmain(int argc, wchar_t** argv){
 	FindLibraries();
@@ -172,6 +174,10 @@ int wmain(int argc, wchar_t** argv){
 	}
 	if(command == L"--selftest"){
 		return SelfTest();
+	}
+	if(command == L"--export"){
+		av_log_set_level(AV_LOG_ERROR);
+		return Export(argc, argv);
 	}
 	if(command == L"--duration" && argc > 2){
 		wprintf(L"%.3f\n", RecordedSeconds(argv[2]));
