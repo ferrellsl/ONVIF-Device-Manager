@@ -126,6 +126,8 @@ as the camera's stream and recording takes very little CPU), with its sound.
 It starts with Windows, reconnects by itself when a camera drops out, and keeps
 recording when ODM is closed or nobody is logged in.
 
+![The Recording page in ODM 2.7.1: the Record this camera box, keep-recordings choice and status at the top, the recorded video, and below it the day timeline with the recorded span shaded, the playback buttons (10 s back, Pause, 10 s ahead, Next frame, Speed), zoom, Mark start, Mark end, Export and Open folder](docs/recording.jpg)
+
 - **Files.** One Matroska (`.mkv`) file every 15 minutes (or 5 to 60: your
   choice), in `C:\ODM Recordings\<camera>\<date>\`, named by the local time
   they cover, for example `140544-0700_140948-0700.mkv`. Any player that reads
