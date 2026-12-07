@@ -1,4 +1,4 @@
-# ONVIF Device Manager (ODM) 2.6 - with H.265
+# ONVIF Device Manager (ODM) 2.7 - with H.265 and recording
 
 ODM finds the ONVIF cameras on your network and lets you watch and configure
 them: live video, video encoder settings, imaging, network, users, PTZ, events
@@ -9,6 +9,12 @@ today.
 
 This is that ODM, brought up to date:
 
+- **Recording (DVR, new in 2.7).** Tick "Record this camera" on a camera's new
+  **Recording** page and the ODM Recorder service records it around the clock,
+  whether ODM is open or not. Recordings are kept for the number of days you
+  choose, and the oldest go first when the drive gets full. The same page plays
+  them back on a timeline with pause, seek, speed, frame step and export of a
+  clip. See [Recording](#recording) below.
 - **H.265 video.** The player was rewritten on a current FFmpeg (7.0.1), which
   receives the camera's RTSP stream (UDP, TCP or tunneled through HTTP) and
   decodes H.265, H.264, MJPEG and MPEG-4. The old live555 library and the 2013
@@ -93,7 +99,7 @@ saved logins, and a code-signed installer. If you need those, use theirs.
 
 ## Installing
 
-Download `ODM-2.6.1-setup.exe` from the [Releases](../../releases) page and run
+Download `ODM-2.7.0-setup.exe` from the [Releases](../../releases) page and run
 it. It needs 64-bit Windows 10 or 11 with .NET Framework 4.8 (part of Windows
 10 since the May 2019 update, and of Windows 11). Everything else, including
 FFmpeg and the Visual C++ runtime, comes with it.
@@ -104,8 +110,50 @@ first time: choose **More info**, then **Run anyway**.
 ODM runs as administrator (as the original did: discovery needs it), so Windows
 asks for permission each time it starts.
 
+The installer also sets up the ODM Recorder service (it records nothing until
+you turn recording on for a camera). Uninstalling ODM removes the service and
+leaves your recordings where they are.
+
 If a camera doesn't show up, add it by hand with **Add** at the bottom of the
 device list: its address, e.g. `http://192.168.1.20:8080/onvif/device_service`.
+
+## Recording
+
+Open a camera, click **Recording** (under Live video and Video streaming) and
+tick **Record this camera**. The ODM Recorder, a Windows service, then records
+that camera's stream as it arrives (no re-encoding, so the files are as sharp
+as the camera's stream and recording takes very little CPU), with its sound.
+It starts with Windows, reconnects by itself when a camera drops out, and keeps
+recording when ODM is closed or nobody is logged in.
+
+- **Files.** One Matroska (`.mkv`) file every 15 minutes (or 5 to 60: your
+  choice), in `C:\ODM Recordings\<camera>\<date>\`, named by the local time
+  they cover, for example `140544-0700_140948-0700.mkv`. Any player that reads
+  MKV (VLC, for one) plays them.
+- **How long they're kept.** Per camera, 1 day to a year, or until space runs
+  low. Whatever the setting, the oldest recordings are deleted when the drive's
+  free space drops below a floor you set (10% unless you change it).
+- **Playback.** The Recording page lists the days recorded and shows the
+  chosen day as a timeline: recorded spans shaded, gaps empty, zoom from 24
+  hours down to 15 minutes. Click or drag on it to go anywhere; play/pause,
+  10 seconds back or ahead, next frame and speeds from ¼× to 16× (sound plays
+  at 1×). Playing today's recording, it keeps up as the recorder writes.
+- **Export.** Mark a start and an end, then **Export...** saves that part as a
+  single `.mkv` clip, copied without re-encoding.
+- **Network drives.** The recordings folder can be a network share, such as
+  `\\nas\video\ODM`, with the NAS's user name and password if it needs one. A
+  drive letter mapped to a share is changed to its `\\server\share` path, since
+  the service can't see your mapped drives. This is supported but hasn't been
+  tested with a NAS yet: reports are welcome.
+- **Your camera logins.** The service needs the camera's password to record
+  it; it is stored encrypted with Windows' machine-level protection (DPAPI) in
+  `C:\ProgramData\ODM Recorder\recorder.ini`, which only administrators and the
+  service can open. The service's log, `recorder.log` beside it, has no
+  passwords in it.
+
+Some cameras serve only one or two viewers at a time. If live video shows NO
+SIGNAL while the camera is being recorded, another viewer may be holding its
+other connection (try closing it).
 
 ## Building
 
@@ -116,10 +164,12 @@ desktop, C++/CLI and F# components:
 msbuild odm.vc110.sln /m /p:Configuration=Release /p:Platform=x64
 ```
 
-The program is `odm\odm.ui.app\bin\Release\x64\odm.exe`. FFmpeg comes prebuilt
-in `libs/ffmpeg` (headers, import libraries and DLLs); to build it yourself
-from the [FFmpeg 7.0.1 release](https://ffmpeg.org/releases/ffmpeg-7.0.1.tar.xz)
-see [tools/build-ffmpeg.sh](tools/build-ffmpeg.sh).
+The program is `odm\odm.ui.app\bin\Release\x64\odm.exe`, with the recorder,
+`odm-recorder.exe`, beside it. `libs/ffmpeg` has FFmpeg's headers and export
+definitions; the DLLs are built from the
+[FFmpeg 7.0.1 release](https://ffmpeg.org/releases/ffmpeg-7.0.1.tar.xz) with
+[tools/build-ffmpeg.sh](tools/build-ffmpeg.sh) (recording needs its Matroska
+and file options).
 
 The installer is made with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 
