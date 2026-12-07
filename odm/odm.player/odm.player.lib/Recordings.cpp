@@ -52,6 +52,38 @@ namespace onvifmp{
 		return list;
 	}
 
+	static wstring Wide(const string& text){
+		int n = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0);
+		wstring w(n, L'\0');
+		MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), &w[0], n);
+		return w;
+	}
+
+	///<summary>true: the recorder is still writing this file - it has an unfinished name ("HHMMSS-0700.mkv")
+	///and no recording follows it in its folder</summary>
+	static bool BeingWritten(const string& path){
+		auto file = Wide(path);
+		auto slash = file.find_last_of(L"\\/");
+		auto folder = slash == wstring::npos ? wstring(L".") : file.substr(0, slash);
+		auto name = slash == wstring::npos ? file : file.substr(slash + 1);
+		if(name.size() != 15 || name.find(L'_') != wstring::npos){
+			return false;
+		}
+		WIN32_FIND_DATAW found;
+		auto search = FindFirstFileW((folder + L"\\*.mkv").c_str(), &found);
+		if(search == INVALID_HANDLE_VALUE){
+			return false;
+		}
+		bool last = true;
+		do{
+			if(_wcsicmp(found.cFileName, name.c_str()) > 0){
+				last = false;		//(a later recording: this one is finished, or was cut short)
+			}
+		}while(last && FindNextFileW(search, &found));
+		FindClose(search);
+		return last;
+	}
+
 	bool Player::OpenRecording(const Recording& recording){
 		Cleanup();
 		packet = av_packet_alloc();
@@ -162,9 +194,14 @@ namespace onvifmp{
 		bool ok = !list.empty() && openAt(list.front().startMs);
 		block->state = ok ? PlaybackPaused : PlaybackFailed;
 		bool ended = !ok;
+		// caught up with the file the recorder is writing: waiting until edgeTick, then going on
+		// from just after the last frame shown
+		bool atEdge = false;
+		ULONGLONG edgeTick = 0;
 		while(!session.disposed){
 			// the UI's requests
 			if(block->seekSeq != lastSeek){
+				atEdge = false;
 				lastSeek = block->seekSeq;
 				int64_t target = block->seekUtcMs;
 				ended = !openAt(target);
@@ -185,6 +222,31 @@ namespace onvifmp{
 				audioOutput.Stop();
 				Sleep(30);
 				continue;
+			}
+			if(atEdge){
+				if(GetTickCount64() < edgeTick){
+					Sleep(15);
+					continue;
+				}
+				atEdge = false;
+				if(!BeingWritten(list[current].path)){
+					// (the recorder moved on to another file: the UI reloads the list and carries on)
+					ended = true;
+					playerlog::Write("recordings", "end of the last recording");
+					continue;
+				}
+				// what the recorder has added since: the demuxer reads on after a seek (to the key frame
+				// before the last frame shown, which isn't shown again)
+				auto& r = list[current];
+				auto stream = formatContext->streams[videoStream];
+				int64_t resume = lastFrameMs >= 0 ? lastFrameMs + 1 : r.startMs;
+				av_seek_frame(formatContext, videoStream, av_rescale_q(max<int64_t>(0, resume - r.startMs), { 1, 1000 }, stream->time_base), AVSEEK_FLAG_BACKWARD);
+				avcodec_flush_buffers(codecContext);
+				if(audioContext != nullptr){
+					avcodec_flush_buffers(audioContext);
+				}
+				discardBefore = resume;
+				needAnchor = true;
 			}
 			if(paused && !step && discardBefore == 0){
 				block->state = PlaybackPaused;
@@ -207,6 +269,9 @@ namespace onvifmp{
 						next.startMs = lastFrameMs + frameMs;
 					}
 					ended = !openAt(next.startMs);
+				}else if(BeingWritten(list[current].path)){
+					atEdge = true;
+					edgeTick = GetTickCount64() + 1000;
 				}else{
 					ended = true;
 					playerlog::Write("recordings", "end of the last recording");

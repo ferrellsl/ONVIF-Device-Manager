@@ -79,7 +79,10 @@ namespace odm.ui.views {
 			LoadDays(null);
 
 			statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-			statusTimer.Tick += (s, e) => ShowStatus();
+			statusTimer.Tick += (s, e) => {
+				ShowStatus();
+				FollowToday();
+			};
 			statusTimer.Start();
 			positionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
 			positionTimer.Tick += (s, e) => ShowPosition();
@@ -611,6 +614,46 @@ namespace odm.ui.views {
 			}
 		}
 
+		/// <summary>today's recordings as they are made: the timeline kept up to date, and playback that
+		/// reached the end of the last file carried on into the next one when the recorder starts it</summary>
+		void FollowToday() {
+			try {
+				if (shownDay != DateTime.Today || recordBox.IsChecked != true) {
+					return;
+				}
+				var folder = CameraFolder();
+				if (folder == null) {
+					return;
+				}
+				var fresh = RecordingIndex.Files(folder, shownDay, SegmentMinutes());
+				if (fresh.Count == 0) {
+					return;
+				}
+				if (files.Count == 0) {
+					LoadDays(shownDay);		//(the first recording of the day)
+					return;
+				}
+				int ended = -1;
+				WithBuffer(md => ended = md.playbackState);
+				var newer = fresh.Last().StartMs > playerLastStart;
+				files = fresh;
+				var dayStart = new DateTimeOffset(shownDay.Date, TimeZoneInfo.Local.GetUtcOffset(shownDay.Date)).ToUnixTimeMilliseconds();
+				var dayEnd = new DateTimeOffset(shownDay.Date.AddDays(1), TimeZoneInfo.Local.GetUtcOffset(shownDay.Date.AddDays(1))).ToUnixTimeMilliseconds();
+				timeline.SetDay(dayStart, dayEnd, files.Select(f => new KeyValuePair<long, long>(f.StartMs, f.EndMs)));
+				if (ended == 3 && newer && player != null) {
+					var at = timeline.Position;
+					var wasPaused = paused;
+					StopPlayer();
+					StartPlayer(at + 1);
+					if (wasPaused) {
+						SetPaused(true);
+					}
+				}
+			} catch (Exception err) {
+				dbg.Error(err);
+			}
+		}
+
 		void StartPlayer(long target) {
 			var resolution = camera.profile != null && camera.profile.videoEncoderConfiguration != null
 				? camera.profile.videoEncoderConfiguration.resolution : new VideoResolution { width = 1280, height = 720 };
@@ -618,6 +661,7 @@ namespace odm.ui.views {
 				new StreamSetup { stream = StreamType.rtpUnicast, transport = new Transport { protocol = TransportProtocol.rtsp } },
 				new MediaUri { uri = RecordingIndex.PlayerUrl(files) },
 				resolution, false, null);
+			playerLastStart = files.Count > 0 ? files.Last().StartMs : -1;
 			player = new VideoPlayerView(model, null);
 			playerHost.Content = player;
 			paused = false;
@@ -628,6 +672,7 @@ namespace odm.ui.views {
 		}
 
 		long pendingSeek = -1;
+		long playerLastStart = -1;		//(the start of the last recording the player was given)
 
 		void StopPlayer() {
 			if (player != null) {
