@@ -147,6 +147,14 @@ namespace odm.player {
 		}
 
 		public IDisposable Play(MediaStreamInfo mediaStreamInfo, IPlaybackController playbackController) {
+			//recordings (the Recording view's playlist) are played as given: not a network address
+			if (mediaStreamInfo.url == null || !mediaStreamInfo.url.StartsWith("odmplay:", StringComparison.Ordinal)) {
+				mediaStreamInfo = CheckedStream(mediaStreamInfo);
+			}
+			return StartHost(mediaStreamInfo, playbackController);
+		}
+
+		static MediaStreamInfo CheckedStream(MediaStreamInfo mediaStreamInfo) {
 			//fix url
 			var url = new Uri(mediaStreamInfo.url);
 			if (url == null || !url.IsAbsoluteUri) {
@@ -173,7 +181,10 @@ namespace odm.player {
 				url = ub.Uri;
 				mediaStreamInfo = new MediaStreamInfo(url.ToString(), mediaStreamInfo.transport, mediaStreamInfo.userNameToken);
 			}
+			return mediaStreamInfo;
+		}
 
+		IDisposable StartHost(MediaStreamInfo mediaStreamInfo, IPlaybackController playbackController) {
 			var disposable = new SingleAssignmentDisposable();
 			playerTask.mediaStreamInfo = mediaStreamInfo;
 			playerTask.playbackController = playbackController;

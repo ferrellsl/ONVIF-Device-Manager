@@ -601,7 +601,14 @@ namespace odm.ui.views {
 			if (target < 0) {
 				target = day.Date == DateTime.Today ? Math.Max(files.Last().StartMs, files.Last().EndMs - 60000) : files[0].StartMs;
 			}
-			StartPlayer(target);
+			try {
+				StartPlayer(target);
+			} catch (Exception err) {
+				dbg.Error(err);
+				StopPlayer();
+				emptyText.Text = "Can't play the recordings: " + err.Message;
+				emptyText.Visibility = Visibility.Visible;
+			}
 		}
 
 		void StartPlayer(long target) {
